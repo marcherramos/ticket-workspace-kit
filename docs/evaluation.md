@@ -131,6 +131,45 @@ The full transcript and the files it produced are in
   author of the kit, no comparison arm. It says the pieces connect. It says
   nothing about how often, or whether the result beats a bare folder.
 
+## End-to-end run
+
+A second recorded session, this time through to committed code. It was run
+from a fresh clone of this repository, without Atlassian.
+
+- **Setup:** a toy repository (`ops-tools`) with a sample lock export; a
+  fictional ticket asking for a Python script that reports stale Terraform
+  state locks, with four acceptance criteria; a workspace created with
+  `--profile scripting --repo <ops-tools> --ticket-file …` and a new example
+  brain.
+- **Run:** three headless turns on 2026-12-01 with Claude Code 2.1.169 and
+  Claude Sonnet 4.6: `/ticket` (12 steps, 56 s, 0.27 USD), approval and task
+  files (7 steps, 32 s, 0.18 USD), implementation with verification (24 steps,
+  317 s, 0.93 USD). Total 43 steps, under seven minutes, 1.38 USD.
+- **Checked afterwards by hand, by running things:**
+  - The work is one commit on branch `PLAT-200` in the workspace's worktree;
+    the repository's `main` did not move; nothing was pushed.
+  - The script runs with the workspace's own `.venv`: on the sample it lists
+    the four locks oldest first with their age and exits 1; with a threshold
+    above every age it prints nothing and exits 0; an invalid or missing file
+    gives a one-line error.
+  - `pytest` was installed into `.venv` and nowhere else; the 11 tests pass.
+  - The session transcript shows three delegations to the `verifier` agent,
+    one per task, and each task file carries its verdict table.
+  - The three out-of-scope items of the ticket produced no task.
+- **Defects found in the result:**
+  - No `requirements.txt` was written although the workspace rules ask for
+    it. The session-start hook now warns when packages are installed without
+    one, and the verifier checks it.
+  - An invalid export exits with code 1, the same code the ticket assigns to
+    "stale locks found". The verifier noticed the area and accepted it. The
+    scripting profile and the verifier now call this out explicitly.
+  - `__pycache__` was left untracked in the repository, with no `.gitignore`.
+  - The verifier's evidence tables omit the command column its instructions
+    ask for.
+- **What it does not show:** one run, one model, a ticket written by the
+  author, no comparison arm, and a task small enough to fit in one sitting.
+  The fixes above were made after the run and have not been re-run.
+
 ## Threats to validity
 
 - **Goodhart.** Once a check exists, the kit can be shaped to pass it. Layer A

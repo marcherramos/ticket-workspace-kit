@@ -18,7 +18,7 @@ model calls. Every test creates its own temporary directory and removes it.
 
 | | |
 |---|---|
-| Tests | **51**, all passing |
+| Tests | **52**, all passing |
 | Last run | 2026-12-01, locally on Windows and in CI |
 | CI | GitHub Actions on pushes to `main` and on pull requests: Ubuntu and Windows, Python 3.11 and 3.13 (4 jobs) |
 | Scorecard | 100/100 (13 checks) |
@@ -74,6 +74,7 @@ These run against a local Git repository that stands in for the remote.
 |---|---|
 | `test_reports_ticket_tasks_and_brain_entry_points` | The agent is told the ticket, that it has not been read, the state of each task, which task is done but not verified, and the brain's contract and index |
 | `test_reports_the_python_environment_and_which_tools_are_missing` | The agent is told whether `.venv` is ready, which container runtime to use, and which profile tools are installed and which are not |
+| `test_warns_when_installed_packages_are_not_recorded` | Packages installed in `.venv` without a `requirements.txt` produce a warning at the next session start, and the warning disappears once the file exists |
 | `test_survives_a_missing_brain` | An unreachable brain is reported and the session still starts |
 | `test_survives_a_corrupt_workspace_file` | A broken `.workspace.json` does not fail the hook |
 

@@ -321,6 +321,21 @@ class SessionStartTests(WorkspaceCase):
         (self.ws / ".venv").mkdir()
         self.assertIn("Python environment: .venv (ready)", self.hook("session_start.py").stdout)
 
+    def test_warns_when_installed_packages_are_not_recorded(self):
+        self.install()
+        meta_path = self.ws / ".workspace.json"
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta["venv"] = ".venv"
+        meta_path.write_text(json.dumps(meta), encoding="utf-8")
+        site = self.ws / ".venv" / "Lib" / "site-packages"
+        (site / "pip-26.0.dist-info").mkdir(parents=True)
+        self.assertNotIn("no requirements.txt", self.hook("session_start.py").stdout)
+        (site / "pytest-9.2.0.dist-info").mkdir()
+        out = self.hook("session_start.py").stdout
+        self.assertIn("packages are installed in .venv (pytest) but there is no requirements.txt", out)
+        (self.ws / "requirements.txt").write_text("pytest==9.2.0\n", encoding="utf-8")
+        self.assertNotIn("no requirements.txt", self.hook("session_start.py").stdout)
+
     def test_survives_a_missing_brain(self):
         self.install()
         shutil.rmtree(self.brain)

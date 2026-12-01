@@ -41,7 +41,11 @@ about thirty lines.
   counts.
 - **Arguments, not edits**: no constants to change inside the file. `--help`
   explains every option.
-- **Exit codes mean something**: zero only when everything succeeded.
+- **Exit codes mean something**: zero only when everything succeeded, and a
+  different code for each outcome a caller must tell apart. If 1 means
+  "found something", a bad input file is 2, not 1.
+- **Leave the repository clean**: `__pycache__`, virtual environments and
+  local outputs go in `.gitignore`, not in `git status`.
 - **No secrets in the script or its arguments.** Read them from the
   environment or the secret manager.
 - **Timeouts and retries with backoff** on every network call.

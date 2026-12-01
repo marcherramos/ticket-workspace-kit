@@ -170,8 +170,8 @@ PLAT-123/
 | Six profiles: installation, validators and tool lists | working as data | unit test; **the validators themselves were not run** (only `docker` of their tools is installed on the development machine) |
 | Second-brain contract, generated indexes, `brain_lint.py`, adopting an existing folder | working | unit tests, scorecard A11 |
 | Hooks inside a real Claude Code session | working | one headless session: start context injected, `terraform apply` intercepted |
-| Skill `ticket` | **one smoke run, not a measurement** | see [evaluation](docs/evaluation.md#smoke-run) |
-| Skill `task`, `verifier` agent, the six profile skills | written, **behaviour not measured** | front matter only (scorecard A5-A6) |
+| Skills `ticket` and `task`, `verifier` agent, end to end | **two recorded runs, not a measurement** | one ticket carried through to committed, tested code; defects listed in [evaluation](docs/evaluation.md#end-to-end-run) |
+| The six profile skills | written, **behaviour not measured** | front matter only (scorecard A5); `scripting` was in use during the end-to-end run |
 | Atlassian MCP against a live Jira | **not tested here** | endpoint responds; OAuth flow needs a Jira Cloud site |
 | Skills `repo` and `close-ticket`, an observability profile | not built | see [roadmap](docs/roadmap.md) |
 
@@ -200,7 +200,7 @@ That needs the with-kit versus without-kit runs described in
   skill, an agent or a script.
 - [The second brain](docs/second-brain.md): the contract, and how to adopt it
   on an existing folder.
-- [Testing](docs/testing.md): the 51 tests, what each one proves and what no
+- [Testing](docs/testing.md): the 52 tests, what each one proves and what no
   test covers.
 - [Evaluation](docs/evaluation.md): the scorecard, the behavioural protocol
   and its known threats to validity.

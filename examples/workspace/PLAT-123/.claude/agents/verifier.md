@@ -29,6 +29,13 @@ For each criterion:
 If a tool is not installed, do not substitute your own reading of the code for
 it. Mark the criterion UNVERIFIED and say which tool is missing.
 
+If the work installed Python packages, check that `requirements.txt` in the
+workspace lists them; if it does not, that is a failure to report.
+
+Check that exit codes can be told apart when the criteria give them a
+meaning: an input error must not return the code that means "found
+something".
+
 Check that tests prove what was asked: a test that would still pass with the
 feature broken is not evidence.
 

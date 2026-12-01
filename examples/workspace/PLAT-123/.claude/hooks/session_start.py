@@ -51,6 +51,16 @@ def profile_tools() -> list[str]:
     return sorted(set(tools))
 
 
+def unrecorded_packages(venv: Path) -> list[str]:
+    """Packages installed in the workspace environment while no requirements.txt records them."""
+    if (ROOT / "requirements.txt").is_file():
+        return []
+    names = set()
+    for info in venv.glob("**/site-packages/*.dist-info"):
+        names.add(info.name.split("-")[0].lower())
+    return sorted(names - {"pip", "setuptools", "wheel"})
+
+
 def main() -> None:
     try:
         meta = json.loads((ROOT / ".workspace.json").read_text(encoding="utf-8"))
@@ -67,6 +77,11 @@ def main() -> None:
     if venv:
         state = "ready" if (ROOT / venv).is_dir() else "MISSING, re-run new-workspace.py"
         print(f"Python environment: {venv} ({state}). Install and run Python only through it.")
+        extra = unrecorded_packages(ROOT / venv)
+        if extra:
+            shown = ", ".join(extra[:8]) + ("…" if len(extra) > 8 else "")
+            print(f"WARNING: packages are installed in {venv} ({shown}) but there is no requirements.txt. "
+                  "Write it before the next task is marked done.")
     if meta.get("container_runtime"):
         print(f"Container runtime: {meta['container_runtime']}")
     tools = profile_tools()
