@@ -11,7 +11,7 @@ python brain-template/_tools/brain_lint.py
 python scripts/scorecard.py
 ```
 
-All three must pass. They need Python 3.9+ and Git, nothing else.
+All three must pass. They need Python 3.11+ and Git, nothing else.
 
 ## Ground rules
 

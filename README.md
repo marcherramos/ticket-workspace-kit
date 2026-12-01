@@ -40,7 +40,7 @@ hooks instead of prose:
 
 ## Quick start
 
-Requirements: Python 3.9+, Git, [Claude Code](https://code.claude.com/docs).
+Requirements: Python 3.11+, Git, [Claude Code](https://code.claude.com/docs).
 Optional: the [`gh` CLI](https://cli.github.com/) to clone repositories by
 `owner/name`, and a Jira Cloud site for live tickets.
 
