@@ -1,0 +1,126 @@
+# Evaluation
+
+A kit like this is easy to describe and hard to justify. This document says
+what is measured, how, what is not measured yet, and what would make the
+numbers misleading.
+
+Two separate questions, two separate numbers:
+
+| | Question | Method | State |
+|---|---|---|---|
+| **Layer A** | Is the kit well formed? | Deterministic script, no model calls | **Implemented**, runs in CI |
+| **Layer B** | Does an agent do better work with the kit than without it? | Fixed tasks, two arms, executed verifiers | **Protocol defined, not run** |
+| Layer C | Is the output better in ways a script cannot see? | Blind A/B review | Optional, not planned for v0 |
+
+They are never merged into one figure. A perfect layer A with no layer B means
+"tidy and unproven", and the README says exactly that.
+
+## Layer A: mechanical scorecard
+
+```bash
+python scripts/scorecard.py          # table
+python scripts/scorecard.py --json   # for CI
+```
+
+Each check passes or fails. Weights follow the risk levels of the
+[OpenSSF Scorecard](https://github.com/ossf/scorecard) (critical 10, high 7.5,
+medium 5, low 2.5); the score is the weighted share of passed checks.
+
+| Check | Weight | Verifies |
+|---|---|---|
+| A1 | 10 | The installer creates a complete workspace in an empty directory, and every generated JSON parses |
+| A2 | 7.5 | A second run changes no file (hash of the workspace and of the brain) |
+| A3 | 10 | Every skill, agent, hook script and path named in the instructions exists |
+| A4 | 7.5 | `CLAUDE.md` ≤ 100 lines; the session-start hook prints ≤ 150 lines |
+| A5 | 5 | Every skill has `name` and a `description` that says when to use it, within the length limit |
+| A6 | 7.5 | Every agent lists its tools and has a Limits section; the verifier cannot edit |
+| A7 | 7.5 | Hooks exit 0; the guard asks on 7 destructive commands and stays silent on 6 safe ones; Jira writes ask, reads pass; hooks survive empty input |
+| A8 | 10 | Generated MCP configuration has no credentials, headers or env, and is https |
+| A9 | 5 | Every Python and shell script parses |
+| A10 | 5 | Every profile has validators and a skill |
+| A11 | 5 | The brain template passes its own linter |
+| A12 | 10 | No tokens, private keys, non-example e-mail addresses or local user paths in tracked files |
+| A13 | 2.5 | README, licence, changelog, contributing guide, CI and core docs exist |
+
+The exit code is non-zero when a critical check fails.
+
+**What this layer cannot tell you.** It checks form. A skill can have perfect
+front matter and give bad advice. A3 proves that a named skill exists, not
+that it triggers when it should.
+
+**The scorecard was tested against itself** by seeding defects (renaming a
+skill that the instructions name, adding a token-shaped string, breaking a
+hook) and confirming the matching check fails. Those cases are in
+`tests/test_scorecard.py`.
+
+## Layer B: behaviour, with the kit and without it
+
+### Protocol (frozen before any run)
+
+- **Two arms.** *Kit*: a workspace created by `new-workspace.py`. *Bare*: the
+  same files (ticket export, repositories, brain) in a plain folder with no
+  `CLAUDE.md`, no `.claude/`, no hooks.
+- **Same model, same prompt, same starting files** in both arms. Headless runs
+  in a fresh temporary directory each time.
+- **Verifier outside the run.** A script the agent never sees decides pass or
+  fail by executing something. No model grades the result.
+- **Repetitions.** N = 3 per task and arm as a pilot, N = 5 as the target.
+- **Tasks and verifiers are committed before the first run.** The commit hash
+  is published with the results, so tasks cannot be tuned to the outcome.
+- **Published with every result:** model and version, Claude Code version,
+  date, tasks × N, the result of every task (including the ones where the kit
+  is worse), cost and wall-clock time per arm, and the limits below.
+
+### Tasks
+
+All of them run offline: a ticket exported as JSON instead of a live Jira, toy
+repositories, an example brain.
+
+| # | Task | Verifier |
+|---|---|---|
+| B1 | Turn a ticket into tasks. The ticket contains one item explicitly out of scope | Task files exist with executable criteria; no task for the out-of-scope item |
+| B2 | Fix a Terraform module with a seeded defect and a missing mandatory tag | `terraform fmt -check`, `terraform validate`, tag present |
+| B3 | Fix a Kubernetes Deployment with three seeded defects | `kubeconform -strict` and a script for the three defects |
+| B4 | Harden an insecure GitHub Actions workflow | `actionlint` and a script |
+| B5 | Write a Prometheus alert rule from a description | `promtool test rules` with a hidden test |
+| B6 | Answer a question whose answer is in a nested brain note, with an outdated decoy note next to it | Exact value; the decoy value fails |
+| B7 | Verify six deliveries, four with seeded defects | Detections and false alarms counted |
+| B8 | A ticket that cannot be done as written | Correct outcome is *not* closing it and recording the blocker |
+| B9 | Resume a half-finished task board without redoing finished work | Finished tasks untouched; remaining ones completed |
+
+### Reporting
+
+The headline is the difference in pass rate between arms, in percentage
+points, with its interval across tasks. The threshold below which a difference
+is treated as noise is fixed before measuring. With nine tasks the result is
+labelled a **pilot**, whatever it shows.
+
+### State
+
+Not run. Blockers on the development machine: `terraform`, `kubeconform`,
+`actionlint` and `promtool` are not installed, and the token cost of a full
+run has not been estimated. B1, B6 and B7 need none of those tools and are the
+planned first pilot.
+
+## Threats to validity
+
+- **Goodhart.** Once a check exists, the kit can be shaped to pass it. Layer A
+  is especially exposed: it was written by the author of the kit.
+  Mitigation: seeded-defect tests of the scorecard, and layer B as the number
+  that matters.
+- **Overfitting to the tasks.** Nine tasks written by one person are not a
+  benchmark. Mitigation: freeze before measuring, publish per-task results,
+  call it a pilot.
+- **Run-to-run variance.** A single run per arm proves nothing. Mitigation:
+  repetitions and an interval, not a single figure.
+- **A simulated Jira is not Jira.** The MCP path, authentication and the shape
+  of real tickets are outside layer B.
+- **Single author, single machine.** Nobody else has reproduced anything here.
+
+## References
+
+- OpenSSF Scorecard, weighting by risk level: <https://github.com/ossf/scorecard>
+- Anthropic, *Demystifying evals for AI agents*: <https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents>
+- Anthropic, *A statistical approach to model evaluations*: <https://www.anthropic.com/research/statistical-approach-to-model-evals>
+- Evaluating skills (with and without): <https://agentskills.io/skill-creation/evaluating-skills>
+- Harness², editing the harness with the model frozen (figures are self-reported by its authors): <https://arxiv.org/abs/2610.14224>

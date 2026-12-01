@@ -1,0 +1,27 @@
+# Changelog
+
+Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-01
+
+First public version. Proof of concept.
+
+### Added
+
+- `bin/new-workspace.py`: one workspace per ticket, with profiles, a link to
+  the second brain, optional repository clones and an offline ticket file.
+- Workspace template: instructions, the `ticket` and `task` skills, the
+  read-only `verifier` agent, and three hooks (session start, guard,
+  validate).
+- Terraform profile.
+- Second-brain template with a contract, generated indexes, an example house
+  tools directory and `brain_lint.py`.
+- Mechanical scorecard (13 checks) with tests that seed defects into the kit.
+- Evaluation protocol for with-kit versus without-kit runs (not yet run).
+
+### Known gaps
+
+- Behaviour of the skills and the agent has not been measured.
+- Not tested against a live Jira Cloud site.

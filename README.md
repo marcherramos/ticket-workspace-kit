@@ -1,0 +1,139 @@
+# ticket-workspace-kit
+
+One workspace per ticket for platform and DevOps work with [Claude Code](https://code.claude.com/docs).
+
+One command turns a ticket key into a ready-to-work folder: the agent knows
+which ticket it is on, reads it, breaks it into verifiable tasks, has guard
+rails for commands that touch real infrastructure, and is linked to a shared
+knowledge base it can navigate without being told how it is organised.
+
+> **Status: proof of concept, work in progress (v0.1).**
+> The parts marked *working* below are covered by tests and by a mechanical
+> scorecard. Whether the kit makes an agent do better work than no kit at all
+> has **not been measured yet**; the protocol for measuring it is written in
+> [docs/evaluation.md](docs/evaluation.md). Do not read more into this
+> repository than that.
+
+## Why
+
+Agents are good at the task in front of them and bad at everything around it:
+what the ticket really asked, what the team already knows, which command is
+safe to run, and whether "done" was ever checked. In a platform team that
+surrounding context is most of the job.
+
+The kit puts that context in files and enforces the parts that matter with
+hooks instead of prose:
+
+- **One ticket, one workspace.** No context bleeding between tickets; the
+  folder is the unit of work and can be archived when the ticket closes.
+- **Read before planning.** A skill snapshots the ticket and proposes tasks
+  with acceptance criteria that can be checked by running something. It
+  proposes and stops; a person approves.
+- **Verified means executed.** A read-only verifier agent runs the checks and
+  returns a verdict per criterion. It cannot edit, apply or push.
+- **Dangerous commands ask first.** `terraform apply`, `kubectl delete`,
+  `helm upgrade`, `git push --force` and writes to Jira or Confluence become an
+  explicit confirmation.
+- **A second brain that explains itself.** A shared folder with a contract
+  (`AGENTS.md`), generated indexes and a linter, so an agent that has never
+  seen it can find old knowledge and file new knowledge in the right place.
+
+## Quick start
+
+Requirements: Python 3.9+, Git, [Claude Code](https://code.claude.com/docs).
+Optional: the [`gh` CLI](https://cli.github.com/) to clone repositories by
+`owner/name`, and a Jira Cloud site for live tickets.
+
+```bash
+git clone https://github.com/marcherramos/ticket-workspace-kit
+cd ticket-workspace-kit
+
+# Offline demo: a fictional ticket and a fresh example brain
+python bin/new-workspace.py PLAT-123 \
+  --dest ~/work \
+  --brain ~/brain --init-brain \
+  --profile terraform \
+  --ticket-file examples/tickets/PLAT-123.json
+
+code ~/work/PLAT-123/PLAT-123.code-workspace
+```
+
+Start Claude Code in the workspace and run `/ticket`.
+
+With a real Jira Cloud ticket, drop `--ticket-file`, then run `/mcp` once
+inside Claude Code to sign in to Atlassian (OAuth; no token is stored in the
+workspace). Add `--repo owner/name` for each repository the ticket touches.
+
+## What a workspace contains
+
+```text
+PLAT-123/
+├── CLAUDE.md                  rules of the workspace (58 lines, always loaded)
+├── PLAT-123.code-workspace    VS Code multi-root: the ticket and the brain
+├── .workspace.json            ticket, profiles, repos, path of the brain
+├── .mcp.json                  Atlassian remote MCP server, no credentials
+├── ticket.md                  snapshot written by /ticket
+├── tasks/                     one file per task: goal, criteria, evidence
+├── repos/                     clones of the repositories in scope
+└── .claude/
+    ├── skills/ticket          read the ticket, propose the breakdown
+    ├── skills/task            create and move tasks
+    ├── skills/profile-*       rules for the kind of work (Terraform…)
+    ├── agents/verifier.md     read-only verification by execution
+    └── hooks/                 session start, guard, validate
+```
+
+## What works today
+
+| Piece | State | How it is checked |
+|---|---|---|
+| `new-workspace.py`: scaffold, profiles, brain link, repo clone, idempotent re-run | working | unit tests, scorecard A1-A2 |
+| Session-start hook: ticket, task board, brain entry points | working | unit tests, scorecard A4, A7 |
+| Guard hook: asks before destructive commands and Jira/Confluence writes | working | unit tests on 17 commands, scorecard A7 |
+| Validate hook: runs the profile's validator on edited files | working | unit tests with a stub validator |
+| Second-brain contract, generated indexes, `brain_lint.py` | working | unit tests, scorecard A11 |
+| Skills `ticket` and `task`, `verifier` agent, Terraform profile | written, **behaviour not measured** | front matter only (scorecard A5-A6) |
+| Atlassian MCP against a live Jira | **not tested here** | endpoint responds; OAuth flow needs a Jira Cloud site |
+| Skills `repo` and `close-ticket`, profiles for Kubernetes, CI/CD, observability | not built | see [roadmap](docs/roadmap.md) |
+
+## Scorecard
+
+```bash
+python scripts/scorecard.py
+```
+
+Thirteen deterministic checks, weighted like the OpenSSF Scorecard risk
+levels: clean install, idempotency, every skill and script named in the
+instructions exists, always-loaded context within budget, hooks decide
+correctly on a fixed command set, no credentials in MCP configuration, no
+private data in the repository. It runs in CI on every push.
+
+It answers "is the kit well formed?". It does not answer "does the kit help?".
+That needs the with-kit versus without-kit runs described in
+[docs/evaluation.md](docs/evaluation.md), which are defined but not yet run.
+
+## Documentation
+
+- [Architecture](docs/architecture.md): the pieces and why each is a hook, a
+  skill, an agent or a script.
+- [The second brain](docs/second-brain.md): the contract, and how to adopt it
+  on an existing folder.
+- [Evaluation](docs/evaluation.md): the scorecard, the behavioural protocol
+  and its known threats to validity.
+- [Design decisions](docs/decisions/): short records of the choices made.
+- [Prior art](docs/prior-art.md): the projects and documents this builds on.
+- [Roadmap](docs/roadmap.md).
+
+## Limitations
+
+- Built for Claude Code. The brain contract is tool-neutral (`AGENTS.md`); the
+  hooks, skills and agent are not.
+- The official Atlassian MCP server covers Jira and Confluence **Cloud** only.
+- The guard hook matches command text. It is a seat belt, not a sandbox: a
+  command hidden inside a script file is not seen.
+- Tasks are plain files. There is no board and no sync back to Jira yet.
+- Developed and tested on Windows (Git Bash) and Linux CI. macOS is untested.
+
+## License
+
+[MIT](LICENSE)
