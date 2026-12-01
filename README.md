@@ -229,6 +229,11 @@ That needs the with-kit versus without-kit runs described in
 - Tasks are plain files. There is no board and no sync back to Jira yet.
 - Developed and tested on Windows (Git Bash) and Linux CI. macOS is untested.
 
+## Author
+
+Miguel Ángel Arquero · [GitHub](https://github.com/marcherramos) ·
+[LinkedIn](https://www.linkedin.com/in/miguel-angel-arquero-ramos-156a1250/)
+
 ## License
 
 [MIT](LICENSE)
