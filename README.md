@@ -1,5 +1,7 @@
 # ticket-workspace-kit
 
+[![ci](https://github.com/marcherramos/ticket-workspace-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/marcherramos/ticket-workspace-kit/actions/workflows/ci.yml)
+
 One workspace per ticket for platform and DevOps work with [Claude Code](https://code.claude.com/docs).
 
 One command turns a ticket key into a ready-to-work folder: the agent knows
@@ -59,6 +61,11 @@ code ~/work/PLAT-123/PLAT-123.code-workspace
 ```
 
 Start Claude Code in the workspace and run `/ticket`.
+
+To see the result without running anything, open
+[`examples/`](examples/README.md): a committed workspace for this same ticket,
+with the snapshot and the tasks an agent wrote and the session that produced
+them.
 
 With a real Jira Cloud ticket, drop `--ticket-file`, then run `/mcp` once
 inside Claude Code to sign in to Atlassian (OAuth; no token is stored in the
@@ -139,10 +146,14 @@ That needs the with-kit versus without-kit runs described in
 
 ## Documentation
 
+- [Example workspace](examples/README.md): what the kit creates and what an
+  agent wrote in it, with the recorded session.
 - [Architecture](docs/architecture.md): the pieces and why each is a hook, a
   skill, an agent or a script.
 - [The second brain](docs/second-brain.md): the contract, and how to adopt it
   on an existing folder.
+- [Testing](docs/testing.md): the 40 tests, what each one proves and what no
+  test covers.
 - [Evaluation](docs/evaluation.md): the scorecard, the behavioural protocol
   and its known threats to validity.
 - [Design decisions](docs/decisions/): short records of the choices made.

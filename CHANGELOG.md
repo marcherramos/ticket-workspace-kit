@@ -6,6 +6,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `examples/workspace/PLAT-123`: a committed workspace with the output of a
+  recorded agent session, kept in sync with the installer by a test.
+- `docs/testing.md`: every test and what it proves, checked against the suite.
 - `--repo` now checks repositories out as git worktrees on a branch named
   after the ticket, from a bare clone shared by all workspaces, so several
   tickets can work on the same repository at the same time. `--branch`

@@ -1,0 +1,17 @@
+{
+  "folders": [
+    {
+      "name": "PLAT-123",
+      "path": "."
+    },
+    {
+      "name": "brain",
+      "path": "/path/to/brain"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/.terraform": true
+    }
+  }
+}

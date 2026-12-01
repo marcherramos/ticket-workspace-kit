@@ -76,6 +76,9 @@ two on a large ticket usually means the criteria are vague.
 Order them, note real dependencies, and put first any task that removes an
 unknown (a measurement, a spike, a question to another team).
 
+Do not add a task whose goal is "verify" or "test everything". Verification
+is the last step of every task (the `verifier` agent), not a task of its own.
+
 Anything that starts with "decide" is not a task. It is an open question for
 the user and it blocks the tasks that depend on it.
 

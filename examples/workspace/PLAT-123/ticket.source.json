@@ -1,0 +1,27 @@
+{
+  "key": "PLAT-123",
+  "fields": {
+    "summary": "Remote state for the new 'billing' stack in staging",
+    "issuetype": { "name": "Story" },
+    "status": { "name": "To Do" },
+    "priority": { "name": "Medium" },
+    "assignee": { "displayName": "Example Engineer" },
+    "reporter": { "displayName": "Example Lead" },
+    "labels": ["terraform", "staging"],
+    "description": "The billing team starts deploying to staging next sprint and needs Terraform state for its stack.\n\nWe need the state location for the 'billing' stack in staging, following the same standard as the other stacks, and the backend configuration the billing repo should use.\n\nPlease also make sure nobody can delete the state by accident.\n\nNice to have, not for this ticket: an alert when a state lock is older than 30 minutes (tracked separately).",
+    "acceptance_criteria": [
+      "State for the billing stack in staging is stored following the platform standard (versioning, encryption, no public access).",
+      "The billing repository has a backend configuration that points to it.",
+      "Resources carry the mandatory tags."
+    ],
+    "issuelinks": [
+      { "type": "relates to", "key": "PLAT-087", "summary": "Remote state layout per environment" },
+      { "type": "relates to", "key": "PLAT-101", "summary": "CI apply jobs leave the Terraform state locked" }
+    ],
+    "comment": [
+      { "author": "Example Lead", "created": "2026-11-27", "body": "Cost centre for billing is CC-4410. Owner tag should be 'billing-team'." },
+      { "author": "Example Engineer", "created": "2026-11-28", "body": "Do we create a new bucket or a new prefix in the existing staging bucket?" }
+    ]
+  },
+  "_note": "Fictional ticket for demos and evaluation. The shape follows the Jira REST issue format loosely."
+}

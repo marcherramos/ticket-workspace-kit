@@ -1,0 +1,10 @@
+{
+  "created": "2026-12-01",
+  "ticket": "PLAT-123",
+  "profiles": [
+    "terraform"
+  ],
+  "repos": [],
+  "ticket_source": "file",
+  "brain": "/path/to/brain"
+}
