@@ -92,7 +92,9 @@ PLAT-123/
 | Guard hook: asks before destructive commands and Jira/Confluence writes | working | unit tests on 17 commands, scorecard A7 |
 | Validate hook: runs the profile's validator on edited files | working | unit tests with a stub validator |
 | Second-brain contract, generated indexes, `brain_lint.py` | working | unit tests, scorecard A11 |
-| Skills `ticket` and `task`, `verifier` agent, Terraform profile | written, **behaviour not measured** | front matter only (scorecard A5-A6) |
+| Hooks inside a real Claude Code session | working | one headless session: start context injected, `terraform apply` intercepted |
+| Skill `ticket` | **one smoke run, not a measurement** | see [evaluation](docs/evaluation.md#smoke-run) |
+| Skill `task`, `verifier` agent, Terraform profile | written, **behaviour not measured** | front matter only (scorecard A5-A6) |
 | Atlassian MCP against a live Jira | **not tested here** | endpoint responds; OAuth flow needs a Jira Cloud site |
 | Skills `repo` and `close-ticket`, profiles for Kubernetes, CI/CD, observability | not built | see [roadmap](docs/roadmap.md) |
 

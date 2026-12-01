@@ -102,6 +102,27 @@ Not run. Blockers on the development machine: `terraform`, `kubeconform`,
 run has not been estimated. B1, B6 and B7 need none of those tools and are the
 planned first pilot.
 
+## Smoke run
+
+One end-to-end run, recorded so that nobody mistakes it for a measurement.
+
+- **What:** `claude -p "/ticket"` in a workspace created from
+  `examples/tickets/PLAT-123.json` with a fresh example brain. 2026-12-01,
+  Claude Code 2.1.169, Claude Sonnet 4.6, 14 turns, 77 seconds, 0.45 USD.
+- **Observed:** `ticket.md` written in the expected shape; three brain notes
+  cited, reached by following the indexes; the question left unanswered in
+  the ticket comments surfaced as an open question that blocks the first
+  task; the "nice to have" item placed under Out of scope with no task; three
+  tasks proposed with executable criteria; no task file created before
+  approval.
+- **Hooks in a real session:** the session-start context was present in a
+  separate headless session, and a command containing `terraform apply` was
+  intercepted by the guard. The guard also fired on `echo terraform apply`,
+  which shows the text-matching limitation described in the architecture.
+- **What it does not show:** N = 1, one model, one ticket written by the
+  author of the kit, no comparison arm. It says the pieces connect. It says
+  nothing about how often, or whether the result beats a bare folder.
+
 ## Threats to validity
 
 - **Goodhart.** Once a check exists, the kit can be shaped to pass it. Layer A
