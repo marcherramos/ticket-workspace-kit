@@ -2,13 +2,15 @@
 
 [![ci](https://github.com/marcherramos/ticket-workspace-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/marcherramos/ticket-workspace-kit/actions/workflows/ci.yml)
 
-A scaffold for engineers who work Jira tickets on real infrastructure with
-[Claude Code](https://code.claude.com/docs). One command gives each ticket its
-own folder, where the agent already knows the ticket, the team's notes and
-which commands need your confirmation.
+A scaffold for platform and DevOps engineers who work Jira tickets on real
+infrastructure with [Claude Code](https://code.claude.com/docs). One command
+gives each ticket its own folder, where the agent already knows the ticket
+and the team's notes, has to ask before `terraform apply`, and is told not to
+call a task done until a second agent with no write tools has run the checks.
 
-Proof of concept (v0.1). The mechanics are tested; whether it improves the
-agent's work has not been measured yet ([details](#what-works-today)).
+Status: proof of concept (v0.1). The mechanics are tested (52 tests, runnable
+in a minute). Whether the agent does better work with it has not been
+measured yet ([details](#what-works-today)).
 
 ## What changes
 
@@ -24,7 +26,7 @@ forget.
 | You paste the ticket into the chat and explain the context again | `/ticket` reads the ticket, looks up what the team already wrote about those systems, and proposes tasks with criteria that can be checked by running something. It waits for your approval |
 | `terraform apply` runs if the agent decides to | A hook turns it, and other destructive commands, into a confirmation prompt |
 | "Done" means the agent said so | A separate verifier with no write tools runs each check and reports per criterion |
-| What the team knows lives in heads and old tickets | The agent reads a shared notes folder through its indexes, and files what it learned when the ticket closes |
+| What the team knows lives in heads and old tickets | The agent reads a shared notes folder before proposing tasks. Filing what it learned when the ticket closes is planned, not built |
 | Two tickets fight over one checkout and one Python environment | Each ticket has its own branch, working tree and `.venv` |
 | The agent assumes a linter ran | It is told at the start which tools this machine has, and to say when a check could not run |
 
@@ -33,6 +35,10 @@ forget.
 An excerpt of what `/ticket` answered on a fictional ticket ("remote state for
 the billing stack"). The text is the agent's, unedited; the full reply and
 session are in [examples/](examples/README.md#the-recorded-session).
+
+What to look for: the agent found a question nobody had answered in the
+ticket's comments and made it a blocker, took the tagging standard from the
+team's notes, and wrote criteria that can be checked by running a command.
 
 > **Open questions (must be resolved before code is written)**
 >
@@ -43,9 +49,8 @@ session are in [examples/](examples/README.md#the-recorded-session).
 > | T01 | Write Terraform code for the billing state prefix/bucket in staging | `terraform validate` passes; `terraform plan` shows the resource(s) with versioning on, SSE, public-access blocked, `prevent_destroy = true`, all four mandatory tags correct | Open Q1 answered (prefix vs. bucket) |
 > | T02 | Deliver backend configuration for the billing repository | A `backend.tf` snippet with the correct bucket, key (`staging/billing/terraform.tfstate`), region, and encryption settings; `terraform init` with this config succeeds against the provisioned backend | T01 applied |
 
-It found the unanswered question in the ticket's comments and the tagging
-standard in the notes folder, and it created no task file until the breakdown
-was approved. The example's own notes also list what it got wrong.
+It created no task file until the breakdown was approved. The example's own
+notes also list what it got wrong.
 
 The first lines the agent is given when a session starts in that workspace,
 on a machine without Terraform:
@@ -83,6 +88,11 @@ And what the guard hook answers when the agent tries
   Ansible…).
 - **MCP**: the protocol Claude Code uses to talk to external tools; here, to
   Jira and Confluence.
+- **Worktree**: a second checkout of the same Git repository on another
+  branch, sharing one copy of the history.
+- **Scorecard**: a script with 13 pass/fail checks on the kit itself (the
+  installer is complete and repeatable, no credentials in generated files).
+  It says nothing about the agent's work.
 
 ## Quick start
 
@@ -118,7 +128,9 @@ Run it again and it reports `updated`, and changes nothing.
 
 Then open `~/work/PLAT-123/PLAT-123.code-workspace` in VS Code, start Claude
 Code in it and run `/ticket`. It writes `ticket.md` and proposes tasks;
-nothing else is created until you approve.
+nothing else is created until you approve. After that, `/task` creates the
+task files, the agent works through them, and each one goes to the verifier
+before it is marked done.
 
 With a real Jira Cloud ticket, drop `--ticket-file` and run `/mcp` once inside
 Claude Code to sign in to Atlassian (OAuth; no token is stored in the
@@ -138,14 +150,14 @@ python scripts/scorecard.py              # 13 mechanical checks
 | `new-workspace.py`: scaffold, profiles, brain link, idempotent re-run | working | unit tests, scorecard A1-A2 |
 | One worktree and branch per ticket from a shared cache; parallel tickets on the same repository | working | 7 unit tests against a local remote, plus one manual run with `gh` against a private GitHub repository |
 | Python `.venv` per workspace, wired into VS Code | working | unit test that runs the environment's own `python` and `pip` |
-| Session-start hook: ticket, task board, installed and missing tools, brain entry points | working | unit tests, scorecard A4, A7 |
+| Session-start hook: ticket, task list, installed and missing tools, where to start in the notes folder | working | unit tests, scorecard A4, A7 |
 | Guard hook: asks before destructive commands | working | unit tests on 48 commands, scorecard A7 |
 | Guard hook: asks before any Atlassian tool that is not a read | working against the **documented** tool names | unit tests on 18 tool names taken from Atlassian's documentation; not checked against a live server |
 | Validate hook: runs the profile's validator on edited files, by name or by path | working | unit tests with a stub validator |
 | Six profiles: installation, validators and tool lists | working as data | unit test; **the validators themselves were not run** (only `docker` of their tools is installed on the development machine) |
 | Brain contract, generated indexes, `brain_lint.py`, adopting an existing folder | working | unit tests, scorecard A11 |
 | Hooks inside a real Claude Code session | working | one headless session: start context injected, `terraform apply` intercepted |
-| Skills `ticket` and `task`, `verifier` agent, end to end | **two recorded runs, not a measurement** | one ticket carried through to committed, tested code; defects listed in [evaluation](docs/evaluation.md#end-to-end-run) |
+| Skills `ticket` and `task`, `verifier` agent, end to end | **two recorded sessions, not a measurement** | the one in [examples/](examples/README.md) stops at the task files; a second one, on another ticket, went through to committed, tested code. Both, with their defects, are in [evaluation](docs/evaluation.md#end-to-end-run) |
 | The six profile skills | written, **behaviour not measured** | front matter only (scorecard A5); `scripting` was in use during the end-to-end run |
 | Atlassian MCP against a live Jira | **not tested here** | endpoint responds; OAuth flow needs a Jira Cloud site |
 | Skills `repo` and `close-ticket`, an observability profile | not built | see [roadmap](docs/roadmap.md) |
@@ -241,9 +253,8 @@ python bin/new-workspace.py PLAT-456 --dest ~/work --repo acme/infra-live
 ```
 
 The checkouts are [git worktrees](https://git-scm.com/docs/git-worktree) of
-one bare clone kept in a shared cache (`~/.cache/ticket-workspace-kit/repos`,
-or `--cache`), so a new ticket on a large repository takes seconds and no
-extra disk for history. The branch starts from the freshly fetched default
+one clone kept in a shared cache (`~/.cache/ticket-workspace-kit/repos`, or
+`--cache`), so a new ticket does not download or store the history again. The branch starts from the freshly fetched default
 branch; if the branch already exists on the remote, it is continued. Git
 refuses to open the same branch in two workspaces, which is the behaviour you
 want. Use `--branch` for a different name and `--clone` for a plain full
@@ -269,13 +280,20 @@ the contract and the linter to a folder you already have. See
 
 ### The scorecard
 
-Thirteen deterministic checks, weighted like the risk levels of the OpenSSF
-Scorecard: the installer produces a complete workspace and changes nothing on
-a second run, everything the instructions name exists, the text the agent
-always carries stays under a line budget, the hooks decide correctly on a
-fixed command set, there are no credentials in the generated configuration
-and no private data in the repository. It runs in CI on pushes to `main` and
-on pull requests, where any score below 100 fails the build.
+Thirteen deterministic checks, each pass or fail, weighted by how serious a
+failure would be:
+
+- the installer produces a complete workspace and changes nothing on a second
+  run;
+- everything the instructions name exists;
+- the text the agent always carries stays under a line budget;
+- the hooks decide correctly on a fixed set of commands;
+- there are no credentials in the generated configuration and no private data
+  in the repository.
+
+It runs in CI on pushes to `main` and on pull requests, where any score below
+100 fails the build. The checks are listed in
+[docs/evaluation.md](docs/evaluation.md).
 
 ## Documentation
 
