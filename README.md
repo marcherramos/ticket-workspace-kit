@@ -64,17 +64,39 @@ With a real Jira Cloud ticket, drop `--ticket-file`, then run `/mcp` once
 inside Claude Code to sign in to Atlassian (OAuth; no token is stored in the
 workspace). Add `--repo owner/name` for each repository the ticket touches.
 
+### Several tickets at the same time
+
+Each workspace gets its own checkout of every repository, on a branch named
+after the ticket, so two tickets can change the same repository at once
+without stashing or switching branches:
+
+```bash
+python bin/new-workspace.py PLAT-123 --dest ~/work --repo acme/infra-live
+python bin/new-workspace.py PLAT-456 --dest ~/work --repo acme/infra-live
+# ~/work/PLAT-123/repos/infra-live  -> branch PLAT-123
+# ~/work/PLAT-456/repos/infra-live  -> branch PLAT-456
+```
+
+The checkouts are [git worktrees](https://git-scm.com/docs/git-worktree) of
+one bare clone kept in a shared cache (`~/.cache/ticket-workspace-kit/repos`,
+or `--cache`), so a new ticket on a large repository takes seconds and no
+extra disk for history. The branch starts from the freshly fetched default
+branch; if the branch already exists on the remote, it is continued. Git
+refuses to open the same branch in two workspaces, which is the behaviour you
+want. Use `--branch` for a different name and `--clone` for a plain full
+clone instead of a worktree.
+
 ## What a workspace contains
 
 ```text
 PLAT-123/
-├── CLAUDE.md                  rules of the workspace (58 lines, always loaded)
+├── CLAUDE.md                  rules of the workspace (about 60 lines, always loaded)
 ├── PLAT-123.code-workspace    VS Code multi-root: the ticket and the brain
 ├── .workspace.json            ticket, profiles, repos, path of the brain
 ├── .mcp.json                  Atlassian remote MCP server, no credentials
 ├── ticket.md                  snapshot written by /ticket
 ├── tasks/                     one file per task: goal, criteria, evidence
-├── repos/                     clones of the repositories in scope
+├── repos/                     the repositories in scope, on the ticket's branch
 └── .claude/
     ├── skills/ticket          read the ticket, propose the breakdown
     ├── skills/task            create and move tasks
@@ -87,7 +109,8 @@ PLAT-123/
 
 | Piece | State | How it is checked |
 |---|---|---|
-| `new-workspace.py`: scaffold, profiles, brain link, repo clone, idempotent re-run | working | unit tests, scorecard A1-A2 |
+| `new-workspace.py`: scaffold, profiles, brain link, idempotent re-run | working | unit tests, scorecard A1-A2 |
+| One worktree and branch per ticket from a shared cache; parallel tickets on the same repository | working | 7 unit tests against a local remote, plus one manual run with `gh` against a private GitHub repository |
 | Session-start hook: ticket, task board, brain entry points | working | unit tests, scorecard A4, A7 |
 | Guard hook: asks before destructive commands and Jira/Confluence writes | working | unit tests on 17 commands, scorecard A7 |
 | Validate hook: runs the profile's validator on edited files | working | unit tests with a stub validator |
@@ -133,6 +156,9 @@ That needs the with-kit versus without-kit runs described in
 - The official Atlassian MCP server covers Jira and Confluence **Cloud** only.
 - The guard hook matches command text. It is a seat belt, not a sandbox: a
   command hidden inside a script file is not seen.
+- Deleting a workspace folder leaves its branch in the shared cache; the next
+  run prunes the stale worktree entry, and unpushed commits stay reachable on
+  that branch.
 - Tasks are plain files. There is no board and no sync back to Jira yet.
 - Developed and tested on Windows (Git Bash) and Linux CI. macOS is untested.
 

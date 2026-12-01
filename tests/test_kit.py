@@ -32,7 +32,26 @@ class WorkspaceCase(unittest.TestCase):
 
     def install(self, *extra, ticket="PLAT-123"):
         return run([PY, INSTALLER, ticket, "--dest", str(self.tmp / "ws"), "--brain", str(self.brain),
-                    "--init-brain", "--profile", "terraform", "--ticket-file", TICKET_FILE, *extra])
+                    "--init-brain", "--profile", "terraform", "--ticket-file", TICKET_FILE,
+                    "--cache", str(self.tmp / "cache"), *extra])
+
+    def make_origin(self):
+        """A local repository with one commit on main, standing in for the remote."""
+        origin = self.tmp / "origin"
+        origin.mkdir()
+        self.git(origin, "init", "-q", "-b", "main")
+        (origin / "main.tf").write_text("# base\n", encoding="utf-8")
+        self.commit(origin, "init")
+        return origin
+
+    def git(self, cwd, *args):
+        result = run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=cwd)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def commit(self, cwd, message):
+        self.git(cwd, "add", "-A")
+        self.git(cwd, "commit", "-q", "-m", message)
 
     def hook(self, script, payload=None):
         stdin = json.dumps(payload) if payload is not None else ""
@@ -86,17 +105,85 @@ class InstallerTests(WorkspaceCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Unknown profile", result.stderr)
 
-    def test_clones_a_repository_into_repos(self):
-        origin = self.tmp / "origin"
-        origin.mkdir()
-        for cmd in (["git", "init", "-q"], ["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
-                                             "commit", "-q", "--allow-empty", "-m", "init"]):
-            self.assertEqual(run(cmd, cwd=origin).returncode, 0)
+
+
+class RepositoryTests(WorkspaceCase):
+    def workspace(self, ticket):
+        return self.tmp / "ws" / ticket
+
+    def test_two_tickets_work_on_the_same_repository_on_their_own_branches(self):
+        origin = self.make_origin()
+        for ticket in ("PLAT-123", "PLAT-456"):
+            result = self.install("--repo", str(origin), ticket=ticket)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        one = self.workspace("PLAT-123") / "repos" / "origin"
+        two = self.workspace("PLAT-456") / "repos" / "origin"
+        self.assertEqual(self.git(one, "branch", "--show-current"), "PLAT-123")
+        self.assertEqual(self.git(two, "branch", "--show-current"), "PLAT-456")
+
+        (one / "billing.tf").write_text("# work for 123\n", encoding="utf-8")
+        self.commit(one, "PLAT-123 change")
+        self.assertFalse((two / "billing.tf").exists())
+        self.assertEqual(self.git(two, "status", "--porcelain"), "")
+        self.assertNotEqual(self.git(one, "rev-parse", "HEAD"), self.git(two, "rev-parse", "HEAD"))
+
+        caches = list((self.tmp / "cache").iterdir())
+        self.assertEqual(len(caches), 1, "both workspaces must share one cached clone")
+        meta = json.loads((self.workspace("PLAT-456") / ".workspace.json").read_text(encoding="utf-8"))
+        self.assertEqual((meta["repos"], meta["branch"]), (["origin"], "PLAT-456"))
+
+    def test_the_branch_starts_from_the_latest_default_branch(self):
+        origin = self.make_origin()
+        self.install("--repo", str(origin), ticket="PLAT-123")
+        (origin / "later.tf").write_text("# merged after the first ticket started\n", encoding="utf-8")
+        self.commit(origin, "later change on main")
+        self.install("--repo", str(origin), ticket="PLAT-456")
+        self.assertTrue((self.workspace("PLAT-456") / "repos" / "origin" / "later.tf").exists())
+        self.assertFalse((self.workspace("PLAT-123") / "repos" / "origin" / "later.tf").exists())
+
+    def test_running_again_keeps_the_worktree_and_its_commits(self):
+        origin = self.make_origin()
+        self.install("--repo", str(origin))
+        tree = self.ws / "repos" / "origin"
+        (tree / "wip.tf").write_text("# wip\n", encoding="utf-8")
+        self.commit(tree, "wip")
+        head = self.git(tree, "rev-parse", "HEAD")
         result = self.install("--repo", str(origin))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.ws / "repos" / "origin" / ".git").exists())
-        meta = json.loads((self.ws / ".workspace.json").read_text(encoding="utf-8"))
-        self.assertEqual(meta["repos"], ["origin"])
+        self.assertEqual(self.git(tree, "rev-parse", "HEAD"), head)
+
+    def test_a_branch_that_already_exists_on_the_remote_is_continued(self):
+        origin = self.make_origin()
+        self.git(origin, "checkout", "-q", "-b", "PLAT-123")
+        (origin / "started.tf").write_text("# a colleague started this\n", encoding="utf-8")
+        self.commit(origin, "started elsewhere")
+        self.git(origin, "checkout", "-q", "main")
+        self.install("--repo", str(origin))
+        tree = self.ws / "repos" / "origin"
+        self.assertEqual(self.git(tree, "branch", "--show-current"), "PLAT-123")
+        self.assertTrue((tree / "started.tf").exists())
+
+    def test_the_same_branch_cannot_be_open_in_two_workspaces(self):
+        origin = self.make_origin()
+        self.install("--repo", str(origin), "--branch", "shared", ticket="PLAT-123")
+        result = self.install("--repo", str(origin), "--branch", "shared", ticket="PLAT-456")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("open in another workspace", result.stderr)
+
+    def test_a_deleted_workspace_does_not_block_recreating_it(self):
+        origin = self.make_origin()
+        self.install("--repo", str(origin))
+        shutil.rmtree(self.ws)
+        result = self.install("--repo", str(origin))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.git(self.ws / "repos" / "origin", "branch", "--show-current"), "PLAT-123")
+
+    def test_clone_mode_makes_an_independent_full_clone(self):
+        origin = self.make_origin()
+        result = self.install("--repo", str(origin), "--clone")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.ws / "repos" / "origin" / ".git").is_dir())
+        self.assertFalse((self.tmp / "cache").exists())
 
 
 class SessionStartTests(WorkspaceCase):

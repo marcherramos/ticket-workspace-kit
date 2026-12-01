@@ -33,6 +33,9 @@ profiles and where the brain is.
   `ticket.md` and ask.
 - **"Done" means verified.** A task without executed evidence is not done; say
   it is unverified instead.
+- **Stay on the ticket's branch.** Each folder in `repos/` is a checkout on
+  the branch named in `.workspace.json`. Other tickets have their own
+  checkouts; never switch branches here to work on something else.
 - **Stay inside the ticket.** Work that the ticket does not ask for becomes a
   note under "Out of scope" in `ticket.md`, not a task.
 
@@ -53,6 +56,6 @@ profiles and where the brain is.
 |---|---|
 | `ticket.md` | Snapshot of the ticket, open questions, out of scope |
 | `tasks/` | One file per task, with acceptance criteria and evidence |
-| `repos/` | Clones of the repositories this ticket touches |
+| `repos/` | The repositories this ticket touches, each on this ticket's branch |
 | `scratch/` | Throwaway files; never referenced from tasks |
 | `.claude/` | Skills, the verifier agent, hooks and installed profiles |

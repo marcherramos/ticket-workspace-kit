@@ -4,6 +4,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `--repo` now checks repositories out as git worktrees on a branch named
+  after the ticket, from a bare clone shared by all workspaces, so several
+  tickets can work on the same repository at the same time. `--branch`
+  overrides the name, `--clone` keeps the previous full-clone behaviour and
+  `--cache` sets the cache location.
+
 ## [0.1.0] - 2026-12-01
 
 First public version. Proof of concept.

@@ -56,10 +56,24 @@ skills read it; nothing else stores the ticket key or the path of the brain.
   "ticket": "PLAT-123",
   "profiles": ["terraform"],
   "repos": ["infra-live"],
+  "branch": "PLAT-123",
   "ticket_source": "jira-mcp",
   "brain": "/srv/shared/brain"
 }
 ```
+
+### Repositories
+
+`--repo` checks each repository out into `repos/` as a git worktree on a
+branch named after the ticket. All workspaces on a machine share one bare
+clone per repository in a cache directory, so history is stored once and each
+ticket has an isolated working tree and index. This is what makes parallel
+tickets on the same repository safe: there is no shared checkout to stash or
+switch. Git's own rule that a branch can be checked out in only one worktree
+prevents two tickets from writing to the same branch.
+
+The worktrees live *inside* the workspace, so the agent's project directory is
+always the ticket folder and its `.claude/` configuration is a real directory.
 
 Machine-specific values (the absolute path of the brain as an additional
 directory for the agent) go in `.claude/settings.local.json`, which is never

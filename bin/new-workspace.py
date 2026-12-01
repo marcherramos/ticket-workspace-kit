@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -79,20 +81,101 @@ def init_brain(brain: Path) -> None:
     copy_tree(BRAIN_TEMPLATE, brain, force=False)
 
 
+def repo_name(spec: str) -> str:
+    return re.sub(r"\.git$", "", spec.rstrip("/\\").replace("\\", "/").split("/")[-1])
+
+
+def is_github_slug(spec: str) -> bool:
+    return bool(re.fullmatch(r"[\w.-]+/[\w.-]+", spec)) and not Path(spec).exists()
+
+
+def git(args: list[str], cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if check and result.returncode != 0:
+        sys.exit(f"git {' '.join(args)} failed:\n{result.stderr.strip()}")
+    return result
+
+
 def clone_repo(spec: str, repos_dir: Path) -> str:
-    """Clone a repository into repos/. Accepts owner/name (uses gh), a URL or a local path."""
-    name = re.sub(r"\.git$", "", spec.rstrip("/\\").replace("\\", "/").split("/")[-1])
+    """Full clone into repos/ (--clone). Accepts owner/name (uses gh), a URL or a local path."""
+    name = repo_name(spec)
     target = repos_dir / name
     if target.exists():
         log(f"repo {name} already present, skipping clone")
         return name
-    repos_dir.mkdir(parents=True, exist_ok=True)
-    is_slug = re.fullmatch(r"[\w.-]+/[\w.-]+", spec) and not Path(spec).exists()
-    cmd = ["gh", "repo", "clone", spec, str(target)] if is_slug else ["git", "clone", spec, str(target)]
+    cmd = ["gh", "repo", "clone", spec, str(target)] if is_github_slug(spec) else ["git", "clone", spec, str(target)]
     log("cloning: " + " ".join(cmd[:-1]))
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         sys.exit(f"Could not clone {spec}:\n{result.stderr.strip()}")
+    return name
+
+
+def cached_repo(spec: str, cache: Path) -> Path:
+    """One bare clone per repository, shared by every workspace on this machine."""
+    key = hashlib.sha1(spec.encode("utf-8")).hexdigest()[:8]
+    bare = cache / f"{repo_name(spec)}-{key}.git"
+    if not bare.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        if is_github_slug(spec):
+            cmd = ["gh", "repo", "clone", spec, str(bare), "--", "--bare"]
+        else:
+            cmd = ["git", "clone", "--bare", spec, str(bare)]
+        log(f"first use of {spec}: creating shared cache {bare.name}")
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode != 0:
+            sys.exit(f"Could not clone {spec}:\n{result.stderr.strip()}")
+        # A bare clone has no remote-tracking branches; worktrees need them.
+        git(["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"], cwd=bare)
+    fetch = git(["fetch", "--prune", "origin"], cwd=bare, check=False)
+    if fetch.returncode != 0:
+        log(f"WARNING: could not refresh {spec} (offline?); using the cached state")
+    return bare
+
+
+def default_branch(bare: Path) -> str:
+    out = git(["ls-remote", "--symref", "origin", "HEAD"], cwd=bare, check=False).stdout
+    match = re.search(r"^ref: refs/heads/(\S+)\s+HEAD", out, flags=re.M)
+    if match:
+        return match.group(1)
+    for candidate in ("main", "master"):
+        if git(["rev-parse", "--verify", "-q", f"refs/remotes/origin/{candidate}"], cwd=bare, check=False).returncode == 0:
+            return candidate
+    sys.exit(f"Could not find the default branch of {bare.name}")
+
+
+def add_worktree(spec: str, repos_dir: Path, cache: Path, branch: str) -> str:
+    """Check the repository out into repos/ as a git worktree on the ticket's own branch.
+
+    Two tickets can then work on the same repository at the same time: each
+    has its own folder and its own branch, and they share one object store.
+    """
+    name = repo_name(spec)
+    target = repos_dir / name
+    if target.exists():
+        log(f"repo {name} already present, skipping")
+        return name
+    bare = cached_repo(spec, cache)
+    git(["worktree", "prune"], cwd=bare, check=False)  # forget worktrees of deleted workspaces
+
+    def exists(ref: str) -> bool:
+        return git(["rev-parse", "--verify", "-q", ref], cwd=bare, check=False).returncode == 0
+
+    if exists(f"refs/heads/{branch}"):
+        args, origin = ["worktree", "add", str(target), branch], "existing local branch"
+    elif exists(f"refs/remotes/origin/{branch}"):
+        args, origin = ["worktree", "add", "-b", branch, str(target), f"origin/{branch}"], f"origin/{branch}"
+    else:
+        base = default_branch(bare)
+        args, origin = ["worktree", "add", "--no-track", "-b", branch, str(target), f"origin/{base}"], f"origin/{base}"
+    result = git(args, cwd=bare, check=False)
+    if result.returncode != 0:
+        hint = ""
+        if "already checked out" in result.stderr or "already used by worktree" in result.stderr:
+            hint = (f"\nBranch '{branch}' is open in another workspace. Use that workspace, "
+                    "or pass --branch to work on a different branch.")
+        sys.exit(f"Could not create the worktree for {spec}:\n{result.stderr.strip()}{hint}")
+    log(f"repo {name}: worktree on branch {branch} (from {origin})")
     return name
 
 
@@ -103,7 +186,13 @@ def main() -> int:
     parser.add_argument("--brain", help="Path to the shared second-brain folder")
     parser.add_argument("--init-brain", action="store_true", help="Scaffold the brain folder if it is empty")
     parser.add_argument("--profile", action="append", default=[], help="Work profile to install (repeatable)")
-    parser.add_argument("--repo", action="append", default=[], help="Repository to clone into repos/: owner/name, URL or path (repeatable)")
+    parser.add_argument("--repo", action="append", default=[],
+                        help="Repository to bring into repos/ on the ticket's branch: owner/name, URL or path (repeatable)")
+    parser.add_argument("--branch", help="Branch for the repositories (default: the ticket key)")
+    parser.add_argument("--clone", action="store_true",
+                        help="Make a full clone per workspace instead of a worktree from the shared cache")
+    parser.add_argument("--cache", default=os.environ.get("TWK_CACHE", "~/.cache/ticket-workspace-kit/repos"),
+                        help="Shared cache of bare clones used for worktrees (env TWK_CACHE)")
     parser.add_argument("--ticket-file", help="JSON export of the ticket, for offline use without the Jira MCP")
     parser.add_argument("--no-atlassian", action="store_true", help="Do not write the Atlassian MCP entry")
     parser.add_argument("--force", action="store_true", help="Overwrite files that already exist")
@@ -134,7 +223,12 @@ def main() -> int:
         if not (brain / "AGENTS.md").is_file():
             log("WARNING: the brain has no AGENTS.md, so agents cannot discover its layout. Pass --init-brain to add one.")
 
-    repos = [clone_repo(spec, ws / "repos") for spec in args.repo]
+    branch = args.branch or ticket
+    cache = Path(args.cache).expanduser().resolve()
+    if args.clone:
+        repos = [clone_repo(spec, ws / "repos") for spec in args.repo]
+    else:
+        repos = [add_worktree(spec, ws / "repos", cache, branch) for spec in args.repo]
 
     if args.ticket_file:
         src = Path(args.ticket_file).expanduser()
@@ -151,6 +245,8 @@ def main() -> int:
     meta["ticket"] = ticket
     meta["profiles"] = sorted(set(meta.get("profiles", [])) | set(args.profile))
     meta["repos"] = sorted(set(meta.get("repos", [])) | set(repos))
+    if repos and not args.clone:
+        meta["branch"] = branch
     meta["ticket_source"] = "file" if (ws / "ticket.source.json").exists() else "jira-mcp"
     if brain:
         meta["brain"] = brain.as_posix()

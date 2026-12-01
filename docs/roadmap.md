@@ -12,9 +12,12 @@ Ordered by what would change a decision, not by what is easiest.
 3. **Skill `close-ticket`**: run the verifier on every task, write the ticket
    summary and the lessons into the brain (index and log), draft the Jira
    comment and ask before posting, clean up clones.
-4. **Skill `repo`**: bring a repository into the workspace on a branch named
-   after the ticket, check the baseline is clean before touching it, open the
-   pull request with `gh`.
+4. **Skill `repo`**: add a repository to a workspace that already exists,
+   check the baseline is clean before touching it, open the pull request with
+   `gh`. (Checking out on the ticket's branch is already done by the
+   installer.)
+5. **`remove-workspace`**: archive the folder and remove its worktrees and
+   merged branches from the shared cache in one step.
 
 ## Later
 
