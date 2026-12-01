@@ -364,7 +364,8 @@ def main() -> int:
     code_ws = {"folders": folders, "settings": settings}
     write_if_absent(ws / f"{ticket}.code-workspace", json.dumps(code_ws, indent=2) + "\n", args.force)
 
-    log(f"{'updated' if existed else 'created'} {ws} ({len(created)} files written)")
+    added = f" ({len(created)} missing template file(s) added)" if existed and created else ""
+    log(f"{'updated' if existed else 'created'} {ws}{added}")
     log(f"python: {meta.get('venv', 'no .venv')} | containers: {meta.get('container_runtime') or 'none found'}")
     log(f"profiles: {', '.join(meta['profiles']) or 'none'} | brain: {meta.get('brain', 'not linked')} | repos: {', '.join(meta['repos']) or 'none'}")
     log(f"next: open {ticket}.code-workspace, start Claude Code and run /ticket")

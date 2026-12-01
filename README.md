@@ -2,89 +2,208 @@
 
 [![ci](https://github.com/marcherramos/ticket-workspace-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/marcherramos/ticket-workspace-kit/actions/workflows/ci.yml)
 
-One workspace per ticket for platform and DevOps work with [Claude Code](https://code.claude.com/docs).
+A scaffold for engineers who work Jira tickets on real infrastructure with
+[Claude Code](https://code.claude.com/docs). One command gives each ticket its
+own folder, where the agent already knows the ticket, the team's notes and
+which commands need your confirmation.
 
-One command turns a ticket key into a ready-to-work folder: the agent knows
-which ticket it is on, reads it, breaks it into verifiable tasks, has guard
-rails for commands that touch real infrastructure, and is linked to a shared
-knowledge base it can navigate without being told how it is organised.
+Proof of concept (v0.1). The mechanics are tested; whether it improves the
+agent's work has not been measured yet ([details](#what-works-today)).
 
-> **Status: proof of concept, work in progress (v0.1).**
-> The parts marked *working* below are covered by tests and by a mechanical
-> scorecard. Whether the kit makes an agent do better work than no kit at all
-> has **not been measured yet**; the protocol for measuring it is written in
-> [docs/evaluation.md](docs/evaluation.md). Do not read more into this
-> repository than that.
+## What changes
 
-## Why
-
-Agents are good at the task in front of them and bad at everything around it:
+An agent is good at the task in front of it and bad at everything around it:
 what the ticket really asked, what the team already knows, which command is
-safe to run, and whether "done" was ever checked. In a platform team that
-surrounding context is most of the job.
+safe to run, and whether "done" was ever checked. In platform work that
+surrounding context is most of the job. The kit puts it in files, and enforces
+the parts that matter with scripts instead of instructions the agent may
+forget.
 
-The kit puts that context in files and enforces the parts that matter with
-hooks instead of prose:
+| Working with an agent today | With the kit |
+|---|---|
+| You paste the ticket into the chat and explain the context again | `/ticket` reads the ticket, looks up what the team already wrote about those systems, and proposes tasks with criteria that can be checked by running something. It waits for your approval |
+| `terraform apply` runs if the agent decides to | A hook turns it, and other destructive commands, into a confirmation prompt |
+| "Done" means the agent said so | A separate verifier with no write tools runs each check and reports per criterion |
+| What the team knows lives in heads and old tickets | The agent reads a shared notes folder through its indexes, and files what it learned when the ticket closes |
+| Two tickets fight over one checkout and one Python environment | Each ticket has its own branch, working tree and `.venv` |
+| The agent assumes a linter ran | It is told at the start which tools this machine has, and to say when a check could not run |
 
-- **One ticket, one workspace.** No context bleeding between tickets; the
-  folder is the unit of work and can be archived when the ticket closes.
-- **Read before planning.** A skill snapshots the ticket and proposes tasks
-  with acceptance criteria that can be checked by running something. It
-  proposes and stops; a person approves.
-- **Verified means executed.** A separate verifier agent runs the checks and
-  returns a verdict per criterion. It has no edit or write tools, and its
-  instructions forbid applying or pushing.
-- **Dangerous commands ask first.** `terraform apply`, `kubectl delete`,
-  `helm upgrade`, `git push --force`, a playbook run, an image push and any
-  Atlassian call that is not a plain read become an explicit confirmation.
-- **A second brain that explains itself.** A shared folder with a contract
-  (`AGENTS.md`), generated indexes and a linter, so an agent that has never
-  seen it can find old knowledge and file new knowledge in the right place.
-  It also holds the house standards: which linters are mandatory per
-  technology and where their shared configuration lives.
-- **An environment per ticket.** Each workspace has its own Python `.venv`
-  and its own checkout of every repository, so dependencies and branches never
-  leak between tickets.
-- **Profiles for the kind of work.** Terraform, containers (Docker or Podman),
-  Ansible, Kubernetes, CI/CD and scripting. Each brings its rules and the
-  validator that runs when a matching file is edited. The agent is told at the
-  start of the session which of those tools this machine actually has.
+## See it, without installing anything
+
+An excerpt of what `/ticket` answered on a fictional ticket ("remote state for
+the billing stack"). The text is the agent's, unedited; the full reply and
+session are in [examples/](examples/README.md#the-recorded-session).
+
+> **Open questions (must be resolved before code is written)**
+>
+> 1. **New prefix or new bucket?** The engineer asked this in the ticket (2026-11-28) with no reply. The standard implies a new prefix in the existing staging bucket; a new bucket would be needed only for IAM or key isolation. **Which applies here?**
+>
+> | ID | Title | Acceptance criteria | Depends on |
+> |---|---|---|---|
+> | T01 | Write Terraform code for the billing state prefix/bucket in staging | `terraform validate` passes; `terraform plan` shows the resource(s) with versioning on, SSE, public-access blocked, `prevent_destroy = true`, all four mandatory tags correct | Open Q1 answered (prefix vs. bucket) |
+> | T02 | Deliver backend configuration for the billing repository | A `backend.tf` snippet with the correct bucket, key (`staging/billing/terraform.tfstate`), region, and encryption settings; `terraform init` with this config succeeds against the provisioned backend | T01 applied |
+
+It found the unanswered question in the ticket's comments and the tagging
+standard in the notes folder, and it created no task file until the breakdown
+was approved. The example's own notes also list what it got wrong.
+
+The first lines the agent is given when a session starts in that workspace,
+on a machine without Terraform:
+
+```text
+# Workspace for ticket PLAT-123
+Profiles: terraform | Repos: none
+Python environment: .venv (ready). Install and run Python only through it.
+Container runtime: docker
+Profile tools installed: none
+Profile tools NOT installed: terraform, tflint, trivy. Checks that need them cannot run: say so, do not guess.
+
+The ticket has not been read yet. Run /ticket (source: ticket.source.json).
+```
+
+And what the guard hook answers when the agent tries
+`terraform apply -auto-approve`:
+
+```json
+{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "ticket-workspace-kit: this command changes real infrastructure or its state. Confirm before it runs."}}
+```
+
+## Terms used here
+
+- **Hook**: a script Claude Code runs at a fixed moment (session start, before
+  or after a tool call). It can add context, ask for confirmation or report a
+  problem.
+- **Skill**: a reusable instruction file the agent loads on demand, invoked as
+  a slash command such as `/ticket`.
+- **Verifier**: a second agent, in its own context, with no edit or write
+  tools.
+- **Brain**: a shared folder of Markdown notes (how systems are, decisions,
+  runbooks, standards) that lives outside any ticket.
+- **Profile**: the rules and the linter for one kind of work (Terraform,
+  Ansible…).
+- **MCP**: the protocol Claude Code uses to talk to external tools; here, to
+  Jira and Confluence.
 
 ## Quick start
 
-Requirements: Python 3.11+, Git, [Claude Code](https://code.claude.com/docs).
-Optional: the [`gh` CLI](https://cli.github.com/) to clone repositories by
-`owner/name`, a Jira Cloud site for live tickets, and the command-line tools
-of the profiles you use (see [Profiles](#profiles)). Nothing breaks when a
-tool is missing: its check is skipped and the agent is told it could not run.
+Requirements: Python 3.11+, Git and Claude Code. Everything else is optional.
 
-The commands below are for bash (on Windows, Git Bash). In PowerShell, put
-each command on one line without the trailing `\`.
+The commands are for bash (on Windows, Git Bash). In PowerShell, put each
+command on one line without the trailing `\`.
 
 ```bash
 git clone https://github.com/marcherramos/ticket-workspace-kit
 cd ticket-workspace-kit
 
-# Offline demo: a fictional ticket and a fresh example brain
+# Offline demo: a fictional ticket and a fresh example brain. No Jira needed.
 python bin/new-workspace.py PLAT-123 \
   --dest ~/work \
   --brain ~/brain --init-brain \
   --profile terraform \
   --ticket-file examples/tickets/PLAT-123.json
-
-code ~/work/PLAT-123/PLAT-123.code-workspace
 ```
 
-Start Claude Code in the workspace and run `/ticket`.
+Expected output:
 
-To see the result without running anything, open
-[`examples/`](examples/README.md): a committed workspace for this same ticket,
-with the snapshot and the tasks an agent wrote and the session that produced
-them.
+```text
+[new-workspace] new brain: copying the example brain into <home>/brain
+[new-workspace] creating Python environment .venv
+[new-workspace] created <home>/work/PLAT-123
+[new-workspace] python: .venv | containers: docker
+[new-workspace] profiles: terraform | brain: <home>/brain | repos: none
+[new-workspace] next: open PLAT-123.code-workspace, start Claude Code and run /ticket
+```
 
-With a real Jira Cloud ticket, drop `--ticket-file`, then run `/mcp` once
-inside Claude Code to sign in to Atlassian (OAuth; no token is stored in the
+Run it again and it reports `updated`, and changes nothing.
+
+Then open `~/work/PLAT-123/PLAT-123.code-workspace` in VS Code, start Claude
+Code in it and run `/ticket`. It writes `ticket.md` and proposes tasks;
+nothing else is created until you approve.
+
+With a real Jira Cloud ticket, drop `--ticket-file` and run `/mcp` once inside
+Claude Code to sign in to Atlassian (OAuth; no token is stored in the
 workspace). Add `--repo owner/name` for each repository the ticket touches.
+
+## What works today
+
+To check it yourself (about a minute, no network, no model calls):
+
+```bash
+python -m unittest discover -s tests     # 52 tests
+python scripts/scorecard.py              # 13 mechanical checks
+```
+
+| Piece | State | How it is checked |
+|---|---|---|
+| `new-workspace.py`: scaffold, profiles, brain link, idempotent re-run | working | unit tests, scorecard A1-A2 |
+| One worktree and branch per ticket from a shared cache; parallel tickets on the same repository | working | 7 unit tests against a local remote, plus one manual run with `gh` against a private GitHub repository |
+| Python `.venv` per workspace, wired into VS Code | working | unit test that runs the environment's own `python` and `pip` |
+| Session-start hook: ticket, task board, installed and missing tools, brain entry points | working | unit tests, scorecard A4, A7 |
+| Guard hook: asks before destructive commands | working | unit tests on 48 commands, scorecard A7 |
+| Guard hook: asks before any Atlassian tool that is not a read | working against the **documented** tool names | unit tests on 18 tool names taken from Atlassian's documentation; not checked against a live server |
+| Validate hook: runs the profile's validator on edited files, by name or by path | working | unit tests with a stub validator |
+| Six profiles: installation, validators and tool lists | working as data | unit test; **the validators themselves were not run** (only `docker` of their tools is installed on the development machine) |
+| Brain contract, generated indexes, `brain_lint.py`, adopting an existing folder | working | unit tests, scorecard A11 |
+| Hooks inside a real Claude Code session | working | one headless session: start context injected, `terraform apply` intercepted |
+| Skills `ticket` and `task`, `verifier` agent, end to end | **two recorded runs, not a measurement** | one ticket carried through to committed, tested code; defects listed in [evaluation](docs/evaluation.md#end-to-end-run) |
+| The six profile skills | written, **behaviour not measured** | front matter only (scorecard A5); `scripting` was in use during the end-to-end run |
+| Atlassian MCP against a live Jira | **not tested here** | endpoint responds; OAuth flow needs a Jira Cloud site |
+| Skills `repo` and `close-ticket`, an observability profile | not built | see [roadmap](docs/roadmap.md) |
+
+**What is not known.** Whether an agent does better work with the kit than
+in a bare folder. Answering that needs the same tasks run with and without
+it, several times, with a verifier the agent cannot see. The protocol is
+written in [docs/evaluation.md](docs/evaluation.md) and has not been run.
+The scorecard only answers "is the kit well formed?".
+
+## Limitations
+
+- Built for Claude Code. The brain's contract is tool-neutral (`AGENTS.md`);
+  the hooks, skills and agent are not.
+- The official Atlassian MCP server covers Jira and Confluence **Cloud** only.
+- The guard hook matches command text, one simple command at a time. It is a
+  seat belt, not a sandbox:
+  - It does not see a destructive command inside a script file, an alias or a
+    Makefile target.
+  - Its list is short on purpose. It does not cover every cloud CLI
+    (`gcloud`, `az`), database clients, or `rm` on local files.
+  - It errs towards asking: `echo terraform apply`, a `grep` for
+    `kubectl delete` or a commit message that quotes one will ask too.
+  - It does not replace least-privilege credentials. Plan with a read-only
+    role.
+- Deleting a workspace folder leaves its branch in the shared cache; the next
+  run prunes the stale worktree entry, and unpushed commits stay reachable on
+  that branch.
+- Tasks are plain files. There is no board and no sync back to Jira yet.
+- Developed and tested on Windows (Git Bash) and Linux CI. macOS is untested.
+
+## Using it
+
+### What a workspace contains
+
+```text
+PLAT-123/
+├── CLAUDE.md                  rules of the workspace (about 70 lines, always loaded)
+├── PLAT-123.code-workspace    VS Code workspace: the ticket folder and the brain
+├── .workspace.json            ticket, profiles, repos, path of the brain
+├── .mcp.json                  Atlassian remote MCP server, no credentials
+├── ticket.source.json         the offline ticket, when --ticket-file is used
+├── ticket.md                  snapshot written by /ticket
+├── tasks/                     one file per task: goal, criteria, evidence
+├── repos/                     the repositories in scope, on the ticket's branch
+├── scratch/                   throwaway files
+├── .venv/                     Python environment of this ticket
+├── .gitignore
+└── .claude/
+    ├── settings.json          the three hooks
+    ├── settings.local.json    this machine's path to the brain (not committed)
+    ├── skills/ticket          read the ticket, propose the breakdown
+    ├── skills/task            create and move tasks
+    ├── skills/profile-*       rules for the kind of work (Terraform, Ansible…)
+    ├── profiles/*.json        validators and tools of each installed profile
+    ├── agents/verifier.md     verification by execution, no write tools
+    └── hooks/                 session start, guard, validate
+```
 
 ### Profiles
 
@@ -104,14 +223,9 @@ python bin/new-workspace.py PLAT-123 --profile terraform --profile containers
 | `scripting` | Operational scripts in Python and shell | `shellcheck`, `ruff` | the workspace's `.venv` |
 
 A profile is a folder with a `profile.json` (validators and tools, as data)
-and a skill (rules, as prose). Adding one needs no code. The container runtime
-is detected when the workspace is created and recorded in `.workspace.json`.
-
-### The Python environment
-
-Every workspace gets a `.venv` (skip it with `--no-venv`). VS Code uses it as
-the interpreter, and the workspace rules tell the agent to install and run
-Python only through it and to record dependencies in `requirements.txt`.
+and a skill (rules, as prose). Adding one needs no code. Nothing breaks when a
+tool is missing: its check is skipped and the agent is told it could not run.
+The container runtime is detected when the workspace is created.
 
 ### Several tickets at the same time
 
@@ -133,64 +247,35 @@ extra disk for history. The branch starts from the freshly fetched default
 branch; if the branch already exists on the remote, it is continued. Git
 refuses to open the same branch in two workspaces, which is the behaviour you
 want. Use `--branch` for a different name and `--clone` for a plain full
-clone instead of a worktree.
+clone instead of a worktree. Cloning by `owner/name` needs the
+[`gh` CLI](https://cli.github.com/); a URL or a path does not.
 
-## What a workspace contains
+### The Python environment
 
-```text
-PLAT-123/
-├── CLAUDE.md                  rules of the workspace (about 70 lines, always loaded)
-├── PLAT-123.code-workspace    VS Code multi-root: the ticket and the brain
-├── .workspace.json            ticket, profiles, repos, path of the brain
-├── .mcp.json                  Atlassian remote MCP server, no credentials
-├── ticket.md                  snapshot written by /ticket
-├── tasks/                     one file per task: goal, criteria, evidence
-├── .venv/                     Python environment of this ticket
-├── repos/                     the repositories in scope, on the ticket's branch
-└── .claude/
-    ├── skills/ticket          read the ticket, propose the breakdown
-    ├── skills/task            create and move tasks
-    ├── skills/profile-*       rules for the kind of work (Terraform, Ansible…)
-    ├── profiles/*.json        validators and tools of each installed profile
-    ├── agents/verifier.md     read-only verification by execution
-    └── hooks/                 session start, guard, validate
-```
+Every workspace gets a `.venv` (skip it with `--no-venv`). VS Code uses it as
+the interpreter, and the workspace rules tell the agent to install and run
+Python only through it and to record dependencies in `requirements.txt`.
 
-## What works today
+### The shared notes folder ("brain")
 
-| Piece | State | How it is checked |
-|---|---|---|
-| `new-workspace.py`: scaffold, profiles, brain link, idempotent re-run | working | unit tests, scorecard A1-A2 |
-| One worktree and branch per ticket from a shared cache; parallel tickets on the same repository | working | 7 unit tests against a local remote, plus one manual run with `gh` against a private GitHub repository |
-| Python `.venv` per workspace, wired into VS Code | working | unit test that runs the environment's own `python` and `pip` |
-| Session-start hook: ticket, task board, installed and missing tools, brain entry points | working | unit tests, scorecard A4, A7 |
-| Guard hook: asks before destructive commands | working | unit tests on 48 commands, scorecard A7 |
-| Guard hook: asks before any Atlassian tool that is not a read | working against the **documented** tool names | unit tests on 18 tool names taken from Atlassian's documentation; not checked against a live server |
-| Validate hook: runs the profile's validator on edited files, by name or by path | working | unit tests with a stub validator |
-| Six profiles: installation, validators and tool lists | working as data | unit test; **the validators themselves were not run** (only `docker` of their tools is installed on the development machine) |
-| Second-brain contract, generated indexes, `brain_lint.py`, adopting an existing folder | working | unit tests, scorecard A11 |
-| Hooks inside a real Claude Code session | working | one headless session: start context injected, `terraform apply` intercepted |
-| Skills `ticket` and `task`, `verifier` agent, end to end | **two recorded runs, not a measurement** | one ticket carried through to committed, tested code; defects listed in [evaluation](docs/evaluation.md#end-to-end-run) |
-| The six profile skills | written, **behaviour not measured** | front matter only (scorecard A5); `scripting` was in use during the end-to-end run |
-| Atlassian MCP against a live Jira | **not tested here** | endpoint responds; OAuth flow needs a Jira Cloud site |
-| Skills `repo` and `close-ticket`, an observability profile | not built | see [roadmap](docs/roadmap.md) |
+A folder with a contract file (`AGENTS.md`), an index per section generated
+from the notes themselves, and a linter that keeps them consistent, so an
+agent that has never seen the folder can find old knowledge and file new
+knowledge in the right place. It also holds the house standards: which
+linters are mandatory per technology and where their shared configuration
+lives. `--init-brain` creates one from the example; `--adopt-brain` adds only
+the contract and the linter to a folder you already have. See
+[docs/second-brain.md](docs/second-brain.md).
 
-## Scorecard
+### The scorecard
 
-```bash
-python scripts/scorecard.py
-```
-
-Thirteen deterministic checks, weighted like the OpenSSF Scorecard risk
-levels: clean install, idempotency, every skill and script named in the
-instructions exists, always-loaded context within budget, hooks decide
-correctly on a fixed command set, no credentials in MCP configuration, no
-private data in the repository. It runs in CI on pushes to `main` and on pull requests, where any score below
-100 fails the build.
-
-It answers "is the kit well formed?". It does not answer "does the kit help?".
-That needs the with-kit versus without-kit runs described in
-[docs/evaluation.md](docs/evaluation.md), which are defined but not yet run.
+Thirteen deterministic checks, weighted like the risk levels of the OpenSSF
+Scorecard: the installer produces a complete workspace and changes nothing on
+a second run, everything the instructions name exists, the text the agent
+always carries stays under a line budget, the hooks decide correctly on a
+fixed command set, there are no credentials in the generated configuration
+and no private data in the repository. It runs in CI on pushes to `main` and
+on pull requests, where any score below 100 fails the build.
 
 ## Documentation
 
@@ -207,27 +292,6 @@ That needs the with-kit versus without-kit runs described in
 - [Design decisions](docs/decisions/): short records of the choices made.
 - [Prior art](docs/prior-art.md): the projects and documents this builds on.
 - [Roadmap](docs/roadmap.md).
-
-## Limitations
-
-- Built for Claude Code. The brain contract is tool-neutral (`AGENTS.md`); the
-  hooks, skills and agent are not.
-- The official Atlassian MCP server covers Jira and Confluence **Cloud** only.
-- The guard hook matches command text, one simple command at a time. It is a
-  seat belt, not a sandbox:
-  - It does not see a destructive command inside a script file, an alias or a
-    Makefile target.
-  - Its list is short on purpose. It does not cover every cloud CLI
-    (`gcloud`, `az`), database clients, or `rm` on local files.
-  - It errs towards asking: `echo terraform apply`, a `grep` for
-    `kubectl delete` or a commit message that quotes one will ask too.
-  - It does not replace least-privilege credentials. Plan with a read-only
-    role.
-- Deleting a workspace folder leaves its branch in the shared cache; the next
-  run prunes the stale worktree entry, and unpushed commits stay reachable on
-  that branch.
-- Tasks are plain files. There is no board and no sync back to Jira yet.
-- Developed and tested on Windows (Git Bash) and Linux CI. macOS is untested.
 
 ## Author
 
