@@ -12,6 +12,7 @@ produces. The files written by the agent are kept as they were recorded.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -40,11 +41,16 @@ def generate(tmp: Path) -> dict[str, str]:
     files = {}
     for path in sorted(p for p in ws.rglob("*") if p.is_file()):
         rel = path.relative_to(ws).as_posix()
-        if rel in SKIP:
+        if rel in SKIP or rel.startswith(".venv/"):
             continue
         text = path.read_text(encoding="utf-8").replace(brain.resolve().as_posix(), BRAIN_PLACEHOLDER)
         if rel == ".workspace.json":  # the creation date is the day the example was recorded
             text = re.sub(r'"created": "[0-9-]+"', '"created": "2026-12-01"', text)
+        if rel == ".workspace.json":  # recorded on a machine with Docker
+            data = json.loads(text)
+            data["container_runtime"] = "docker"
+            text = json.dumps(data, indent=2) + "\n"
+        text = text.replace(".venv/Scripts/python.exe", ".venv/bin/python")
         files[rel] = text
     return files
 

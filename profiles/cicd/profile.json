@@ -1,0 +1,12 @@
+{
+  "name": "cicd",
+  "description": "CI/CD pipelines, with GitHub Actions as the worked case.",
+  "tools": ["gh", "actionlint", "shellcheck"],
+  "validators": [
+    {
+      "name": "actionlint",
+      "path_glob": ["*/.github/workflows/*.yml", "*/.github/workflows/*.yaml"],
+      "command": ["actionlint", "{file}"]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 {
   "name": "terraform",
   "description": "Infrastructure as code with Terraform or OpenTofu.",
+  "tools": ["terraform", "tflint", "trivy"],
   "validators": [
     {
       "name": "terraform fmt",
@@ -12,6 +13,5 @@
       "glob": "*.tfvars",
       "command": ["terraform", "fmt", "-check", "-diff", "{file}"]
     }
-  ],
-  "recommended_tools": ["terraform", "tflint", "trivy"]
+  ]
 }

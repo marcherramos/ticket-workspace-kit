@@ -25,7 +25,7 @@ profiles and where the brain is.
   apply/destroy`, `kubectl apply/delete`, `helm upgrade/uninstall` and
   `git push --force`. Do not work around it.
 - **Never write to Jira or Confluence without confirmation.** Reading is free;
-  comments, transitions and edits are asked first.
+  every other Atlassian call is asked first.
 - **No secrets in files.** Not in tasks, not in the brain, not in `.mcp.json`.
   Reference where a secret lives; never copy its value.
 - **Do not fill gaps with plausible guesses.** If the ticket does not say it
@@ -33,6 +33,12 @@ profiles and where the brain is.
   `ticket.md` and ask.
 - **"Done" means verified.** A task without executed evidence is not done; say
   it is unverified instead.
+- **Python runs in the workspace's own environment.** Use `.venv` for every
+  script, test and `pip install`; never install into the system Python. Put
+  what you install in `requirements.txt` so the next person can repeat it.
+- **Use the tools this machine has.** The session-start context lists which
+  profile tools are installed and which container runtime to use (`docker` or
+  `podman`). If a check needs a tool that is missing, say it could not run.
 - **Stay on the ticket's branch.** Each folder in `repos/` is a checkout on
   the branch named in `.workspace.json`. Other tickets have their own
   checkouts; never switch branches here to work on something else.
@@ -46,6 +52,9 @@ profiles and where the brain is.
 - **Read `AGENTS.md` and `index.md` at its root before anything else there.**
   They explain the layout; do not assume one.
 - Follow links from the indexes instead of reading the whole folder.
+- `standards/` holds the house rules for code: which linters and
+  configurations are mandatory per technology. They override a profile's
+  defaults.
 - `company/tools.md` lists the internal portals and how to request things
   (access, environments, certificates). Check it before telling the user to
   "ask someone".
@@ -57,5 +66,6 @@ profiles and where the brain is.
 | `ticket.md` | Snapshot of the ticket, open questions, out of scope |
 | `tasks/` | One file per task, with acceptance criteria and evidence |
 | `repos/` | The repositories this ticket touches, each on this ticket's branch |
+| `.venv/` | Python environment of this ticket |
 | `scratch/` | Throwaway files; never referenced from tasks |
 | `.claude/` | Skills, the verifier agent, hooks and installed profiles |

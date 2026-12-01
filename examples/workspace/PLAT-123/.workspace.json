@@ -6,5 +6,7 @@
   ],
   "repos": [],
   "ticket_source": "file",
+  "venv": ".venv",
+  "container_runtime": "docker",
   "brain": "/path/to/brain"
 }

@@ -6,6 +6,7 @@ Standard library only.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -30,10 +31,11 @@ class WorkspaceCase(unittest.TestCase):
         self.brain = self.tmp / "brain"
         self.ws = self.tmp / "ws" / "PLAT-123"
 
-    def install(self, *extra, ticket="PLAT-123"):
+    def install(self, *extra, ticket="PLAT-123", venv=False):
+        speed = [] if venv else ["--no-venv"]
         return run([PY, INSTALLER, ticket, "--dest", str(self.tmp / "ws"), "--brain", str(self.brain),
                     "--init-brain", "--profile", "terraform", "--ticket-file", TICKET_FILE,
-                    "--cache", str(self.tmp / "cache"), *extra])
+                    "--cache", str(self.tmp / "cache"), *speed, *extra])
 
     def make_origin(self):
         """A local repository with one commit on main, standing in for the remote."""
@@ -95,10 +97,69 @@ class InstallerTests(WorkspaceCase):
         self.assertEqual(list(mcp["mcpServers"]), ["atlassian"])
         self.assertEqual(set(mcp["mcpServers"]["atlassian"]), {"type", "url"})
 
+    def test_creates_a_python_environment_that_belongs_to_the_ticket(self):
+        result = self.install(venv=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        python = self.ws / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+        self.assertTrue(python.exists())
+        prefix = run([str(python), "-c", "import sys; print(sys.prefix)"])
+        self.assertEqual(Path(prefix.stdout.strip()).resolve(), (self.ws / ".venv").resolve())
+        self.assertEqual(run([str(python), "-m", "pip", "--version"]).returncode, 0)
+        meta = json.loads((self.ws / ".workspace.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["venv"], ".venv")
+        settings = json.loads((self.ws / "PLAT-123.code-workspace").read_text(encoding="utf-8"))["settings"]
+        self.assertIn(".venv", settings["python.defaultInterpreterPath"])
+        self.assertIn(".venv/", (self.ws / ".gitignore").read_text(encoding="utf-8"))
+
+    def test_no_venv_flag_skips_the_python_environment(self):
+        self.install()
+        self.assertFalse((self.ws / ".venv").exists())
+        meta = json.loads((self.ws / ".workspace.json").read_text(encoding="utf-8"))
+        self.assertNotIn("venv", meta)
+
+    def test_every_profile_installs_its_rules_and_its_validators(self):
+        profiles = sorted(p.name for p in (ROOT / "profiles").iterdir() if p.is_dir())
+        self.assertEqual(profiles, ["ansible", "cicd", "containers", "kubernetes", "scripting", "terraform"])
+        flags = [arg for name in profiles for arg in ("--profile", name)]
+        result = self.install(*flags)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in profiles:
+            with self.subTest(profile=name):
+                self.assertTrue((self.ws / ".claude" / "skills" / f"profile-{name}" / "SKILL.md").is_file())
+                conf = json.loads((self.ws / ".claude" / "profiles" / f"{name}.json").read_text(encoding="utf-8"))
+                self.assertTrue(conf["validators"])
+                self.assertTrue(conf["tools"])
+        meta = json.loads((self.ws / ".workspace.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["profiles"], profiles)
+
     def test_rejects_something_that_is_not_a_ticket_key(self):
         result = self.install(ticket="not a ticket")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.tmp / "ws").exists())
+
+    def test_inputs_are_checked_before_anything_is_created(self):
+        cases = {
+            "missing ticket file": ["--ticket-file", str(self.tmp / "nope.json")],
+            "missing brain": ["--brain", str(self.tmp / "no-such-brain")],
+            "unknown profile": ["--profile", "does-not-exist"],
+        }
+        for label, extra in cases.items():
+            with self.subTest(case=label):
+                result = run([PY, INSTALLER, "PLAT-9", "--dest", str(self.tmp / "ws"), "--no-venv", *extra])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.tmp / "ws" / "PLAT-9").exists(), "a failed run must leave nothing behind")
+
+    def test_owner_name_without_the_github_cli_fails_with_instructions(self):
+        git_dir = os.path.dirname(shutil.which("git"))
+        if shutil.which("gh", path=git_dir):
+            self.skipTest("gh lives next to git on this machine; cannot hide it")
+        env = dict(os.environ, PATH=git_dir)
+        result = subprocess.run([PY, INSTALLER, "PLAT-9", "--dest", str(self.tmp / "ws"), "--no-venv",
+                                 "--repo", "acme/infra-live"], capture_output=True, text=True, env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("needs the GitHub CLI", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse((self.tmp / "ws" / "PLAT-9").exists())
 
     def test_rejects_an_unknown_profile(self):
         result = self.install("--profile", "does-not-exist")
@@ -186,6 +247,48 @@ class RepositoryTests(WorkspaceCase):
         self.assertFalse((self.tmp / "cache").exists())
 
 
+class BrainAdoptionTests(WorkspaceCase):
+    def existing_folder(self):
+        notes = self.tmp / "team-notes"
+        (notes / "howto").mkdir(parents=True)
+        (notes / "index.md").write_text("# Our notes\n\nWritten by hand.\n", encoding="utf-8")
+        (notes / "howto" / "vpn.md").write_text("# VPN\n", encoding="utf-8")
+        return notes
+
+    def create(self, *extra):
+        return run([PY, INSTALLER, "PLAT-123", "--dest", str(self.tmp / "ws"), "--no-venv", *extra])
+
+    def test_adopting_an_existing_folder_adds_only_the_contract_and_the_linter(self):
+        notes = self.existing_folder()
+        result = self.create("--brain", str(notes), "--adopt-brain")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for rel in ("AGENTS.md", "CLAUDE.md", "log.md", "_tools/brain_lint.py"):
+            self.assertTrue((notes / rel).is_file(), rel)
+        self.assertEqual((notes / "index.md").read_text(encoding="utf-8"), "# Our notes\n\nWritten by hand.\n")
+        self.assertEqual((notes / "howto" / "vpn.md").read_text(encoding="utf-8"), "# VPN\n")
+        for example in ("tickets", "company", "runbooks", "decisions", "systems", "standards"):
+            self.assertFalse((notes / example).exists(), f"example section {example} must not be copied")
+        lint = run([PY, str(notes / "_tools" / "brain_lint.py")])
+        self.assertEqual(lint.returncode, 1)
+        self.assertIn("howto/vpn.md: front matter missing", lint.stdout)
+
+    def test_adopting_twice_changes_nothing(self):
+        notes = self.existing_folder()
+        self.create("--brain", str(notes), "--adopt-brain")
+        (notes / "AGENTS.md").write_text("our own contract\n", encoding="utf-8")
+        result = self.create("--brain", str(notes), "--adopt-brain")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((notes / "AGENTS.md").read_text(encoding="utf-8"), "our own contract\n")
+
+    def test_init_brain_refuses_a_folder_that_already_has_content(self):
+        notes = self.existing_folder()
+        result = self.create("--brain", str(notes), "--init-brain")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--adopt-brain", result.stderr)
+        self.assertFalse((notes / "tickets").exists())
+        self.assertFalse((self.tmp / "ws" / "PLAT-123").exists())
+
+
 class SessionStartTests(WorkspaceCase):
     def test_reports_ticket_tasks_and_brain_entry_points(self):
         self.install()
@@ -201,6 +304,22 @@ class SessionStartTests(WorkspaceCase):
         self.assertIn("[todo] T02 Backend configured", out.stdout)
         self.assertIn("How this brain works", out.stdout)
         self.assertIn("company/", out.stdout)
+
+    def test_reports_the_python_environment_and_which_tools_are_missing(self):
+        self.install()
+        meta_path = self.ws / ".workspace.json"
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta.update({"venv": ".venv", "container_runtime": "podman"})
+        meta_path.write_text(json.dumps(meta), encoding="utf-8")
+        (self.ws / ".claude" / "profiles" / "terraform.json").write_text(
+            json.dumps({"tools": ["git", "this-tool-does-not-exist-anywhere"], "validators": []}), encoding="utf-8")
+        out = self.hook("session_start.py").stdout
+        self.assertIn("Python environment: .venv (MISSING", out)
+        self.assertIn("Container runtime: podman", out)
+        self.assertIn("Profile tools installed: git", out)
+        self.assertIn("Profile tools NOT installed: this-tool-does-not-exist-anywhere", out)
+        (self.ws / ".venv").mkdir()
+        self.assertIn("Python environment: .venv (ready)", self.hook("session_start.py").stdout)
 
     def test_survives_a_missing_brain(self):
         self.install()
@@ -226,6 +345,26 @@ class GuardTests(WorkspaceCase):
         "helm upgrade --install api ./chart",
         "git push --force origin main",
         "git push -f",
+        "docker push registry.example.com/api:1.2.3",
+        "podman system prune -af",
+        "docker volume rm pgdata",
+        "ansible-playbook -i inventories/prod site.yml",
+        "ansible web -i inventories/prod -m service -a 'name=nginx state=restarted'",
+        "terraform state mv aws_s3_bucket.a aws_s3_bucket.b",
+        "terraform import aws_s3_bucket.state my-bucket",
+        "tofu apply",
+        "terragrunt run-all destroy",
+        "helm uninstall api",
+        "helm rollback api 3",
+        "kubectl patch deploy api -p '{}'",
+        "kubectl rollout restart deploy/api",
+        "aws ec2 terminate-instances --instance-ids i-0123",
+        "aws s3 rm s3://state-bucket --recursive",
+        "aws s3 rb s3://state-bucket --force",
+        "git push origin +main",
+        "kubectl delete ns prod; echo --dry-run",
+        "kubectl apply -f deploy.yaml --dry-run=none",
+        "terraform plan && terraform apply tfplan",
     ]
     PASS = [
         "terraform plan -out=tfplan",
@@ -236,6 +375,17 @@ class GuardTests(WorkspaceCase):
         "helm template ./chart",
         "git push origin feature/plat-123",
         "ls -la",
+        "docker build -t api:dev .",
+        "podman run --rm api:dev --version",
+        "docker compose config -q",
+        "ansible-playbook -i inventories/prod site.yml --check --diff",
+        "ansible-playbook site.yml --syntax-check",
+        "ansible-lint playbooks/site.yml",
+        "ansible --version",
+        "kubectl apply --dry-run=server -f deploy.yaml && echo ok",
+        "kubectl rollout status deploy/api",
+        "aws s3 ls s3://state-bucket",
+        "terraform show tfplan",
     ]
 
     def decision(self, command):
@@ -257,12 +407,23 @@ class GuardTests(WorkspaceCase):
             with self.subTest(command=command):
                 self.assertIsNone(self.decision(command))
 
-    def test_asks_before_writing_to_jira_but_not_before_reading(self):
+    # Tool names as documented by Atlassian for the remote MCP server, plus older ones.
+    ATLASSIAN_ASK = ["executeWrite", "executeDestructive", "manageJiraSprint", "archiveConfluenceContent",
+                     "replaceConfluenceContentPermissions", "enableConfluencePublicLink",
+                     "addCommentToJiraIssue", "createJiraIssue", "transitionJiraIssue", "someToolAddedNextYear"]
+    ATLASSIAN_PASS = ["getJiraIssue", "listJiraIssueComments", "listJiraIssueTransitions",
+                      "listConfluenceComments", "searchJiraIssuesUsingJql", "search", "fetch", "executeRead"]
+
+    def test_asks_before_anything_in_atlassian_that_is_not_a_read(self):
         self.install()
-        write = self.hook("guard.py", {"tool_name": "mcp__atlassian__addCommentToJiraIssue", "tool_input": {}})
-        read = self.hook("guard.py", {"tool_name": "mcp__atlassian__getJiraIssue", "tool_input": {}})
-        self.assertIn('"ask"', write.stdout)
-        self.assertEqual(read.stdout.strip(), "")
+        for name in self.ATLASSIAN_ASK:
+            with self.subTest(tool=name):
+                out = self.hook("guard.py", {"tool_name": f"mcp__atlassian__{name}", "tool_input": {}})
+                self.assertIn('"ask"', out.stdout)
+        for name in self.ATLASSIAN_PASS:
+            with self.subTest(tool=name):
+                out = self.hook("guard.py", {"tool_name": f"mcp__atlassian__{name}", "tool_input": {}})
+                self.assertEqual(out.stdout.strip(), "")
 
     def test_ignores_input_it_does_not_understand(self):
         self.install()
@@ -288,6 +449,7 @@ class ValidateTests(WorkspaceCase):
         out = self.edit("a.txt")
         self.assertEqual(out.returncode, 2)
         self.assertIn("stub failed on a.txt", out.stderr)
+        self.assertIn("no-such-flag", out.stderr, "the validator's own output must reach the agent")
 
     def test_is_silent_when_the_validator_passes(self):
         self.install()
@@ -299,6 +461,20 @@ class ValidateTests(WorkspaceCase):
         self.install()
         self.profile(["git", "hash-object", "--no-such-flag", "{file}"])
         self.assertEqual(self.edit("a.md").returncode, 0)
+
+    def test_a_path_glob_validator_only_fires_inside_matching_folders(self):
+        self.install()
+        path = self.ws / ".claude" / "profiles" / "stub.json"
+        path.write_text(json.dumps({"validators": [{
+            "name": "stub", "path_glob": ["*/playbooks/*.yml"],
+            "command": ["git", "hash-object", "--no-such-flag", "{file}"]}]}), encoding="utf-8")
+        for folder, expected in (("playbooks", 2), ("docs", 0)):
+            target = self.ws / "repos" / "cfg" / folder / "site.yml"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("---\n", encoding="utf-8")
+            out = self.hook("validate.py", {"tool_name": "Write", "tool_input": {"file_path": str(target)}})
+            with self.subTest(folder=folder):
+                self.assertEqual(out.returncode, expected)
 
     def test_skips_a_validator_whose_tool_is_not_installed(self):
         self.install()
@@ -317,6 +493,14 @@ class BrainLintTests(WorkspaceCase):
     def test_fresh_brain_is_clean(self):
         out = self.lint()
         self.assertEqual(out.returncode, 0, out.stdout)
+
+    def test_the_brain_points_to_the_house_linters(self):
+        index = (self.brain / "index.md").read_text(encoding="utf-8")
+        self.assertIn("[standards/](standards/index.md)", index)
+        note = (self.brain / "standards" / "linters.md").read_text(encoding="utf-8")
+        for tool in ("TFLint", "Hadolint", "ansible-lint", "kubeconform", "actionlint", "ShellCheck", "Ruff"):
+            with self.subTest(tool=tool):
+                self.assertRegex(note, rf"\| [^|]*{tool}[^|]*\| <https://")
 
     def test_detects_a_note_without_front_matter(self):
         (self.brain / "runbooks" / "orphan.md").write_text("# no front matter\n", encoding="utf-8")

@@ -18,9 +18,9 @@ model calls. Every test creates its own temporary directory and removes it.
 
 | | |
 |---|---|
-| Tests | **40**, all passing |
+| Tests | **51**, all passing |
 | Last run | 2026-12-01, locally on Windows and in CI |
-| CI | GitHub Actions on every push and pull request: Ubuntu and Windows, Python 3.11 and 3.13 (4 jobs) |
+| CI | GitHub Actions on pushes to `main` and on pull requests: Ubuntu and Windows, Python 3.11 and 3.13 (4 jobs) |
 | Scorecard | 100/100 (13 checks) |
 | macOS | not tested |
 
@@ -37,9 +37,14 @@ the JSON it receives on standard input. Nothing is mocked.
 | `test_creates_a_complete_workspace` | One command produces every file a workspace needs, and `.workspace.json` records the ticket, the profile and the ticket source |
 | `test_brain_is_linked_for_the_editor_and_the_agent` | The VS Code workspace lists the ticket and the brain, the agent gets the brain as an additional directory, and an empty brain is scaffolded |
 | `test_second_run_keeps_user_edits` | Running the installer again never overwrites a file the user changed, in the workspace or in the brain |
+| `test_creates_a_python_environment_that_belongs_to_the_ticket` | The workspace gets a `.venv` whose own `python` and `pip` run, recorded in `.workspace.json`, set as the VS Code interpreter and excluded from Git |
+| `test_no_venv_flag_skips_the_python_environment` | `--no-venv` creates none and records none |
+| `test_every_profile_installs_its_rules_and_its_validators` | All six profiles install their skill, their validators and their tool list in one workspace |
 | `test_mcp_config_has_no_credentials` | The generated `.mcp.json` contains only the server type and URL |
 | `test_rejects_something_that_is_not_a_ticket_key` | A malformed key fails before anything is created |
 | `test_rejects_an_unknown_profile` | A profile that does not exist fails with a clear message |
+| `test_inputs_are_checked_before_anything_is_created` | A missing ticket file, a missing brain or an unknown profile fails without leaving a half-made workspace |
+| `test_owner_name_without_the_github_cli_fails_with_instructions` | `--repo owner/name` without `gh` installed explains what to do instead of crashing (skipped where `gh` cannot be hidden from `PATH`) |
 
 ### Repositories and parallel tickets (`RepositoryTests`)
 
@@ -55,11 +60,20 @@ These run against a local Git repository that stands in for the remote.
 | `test_a_deleted_workspace_does_not_block_recreating_it` | Deleting the folder and creating the workspace again works |
 | `test_clone_mode_makes_an_independent_full_clone` | `--clone` produces a normal clone and does not use the cache |
 
+### Adopting an existing folder as a brain (`BrainAdoptionTests`)
+
+| Test | Proves |
+|---|---|
+| `test_adopting_an_existing_folder_adds_only_the_contract_and_the_linter` | `--adopt-brain` adds the contract, the log and the linter, copies none of the example sections, leaves the user's own `index.md` and notes untouched, and the linter then reports the notes that need front matter |
+| `test_adopting_twice_changes_nothing` | A contract the team has rewritten is not replaced on the next run |
+| `test_init_brain_refuses_a_folder_that_already_has_content` | `--init-brain` will not mix the fictional example notes into real ones, and creates no workspace |
+
 ### Session-start hook (`SessionStartTests`)
 
 | Test | Proves |
 |---|---|
 | `test_reports_ticket_tasks_and_brain_entry_points` | The agent is told the ticket, that it has not been read, the state of each task, which task is done but not verified, and the brain's contract and index |
+| `test_reports_the_python_environment_and_which_tools_are_missing` | The agent is told whether `.venv` is ready, which container runtime to use, and which profile tools are installed and which are not |
 | `test_survives_a_missing_brain` | An unreachable brain is reported and the session still starts |
 | `test_survives_a_corrupt_workspace_file` | A broken `.workspace.json` does not fail the hook |
 
@@ -67,9 +81,9 @@ These run against a local Git repository that stands in for the remote.
 
 | Test | Proves |
 |---|---|
-| `test_asks_before_destructive_commands` | Nine commands (`terraform apply`, `destroy`, `state rm`, `kubectl apply` and `delete`, `helm upgrade`, forced pushes) become a confirmation |
-| `test_stays_out_of_the_way_of_safe_commands` | Eight commands (`plan`, `validate`, `fmt`, `kubectl get`, a client dry-run, `helm template`, a normal push, `ls`) pass untouched |
-| `test_asks_before_writing_to_jira_but_not_before_reading` | A Jira comment asks; reading an issue does not |
+| `test_asks_before_destructive_commands` | Twenty-nine commands become a confirmation: Terraform `apply`, `destroy`, `import` and state edits, OpenTofu and Terragrunt, `kubectl apply`, `delete`, `patch` and `rollout restart`, Helm `upgrade`, `uninstall` and `rollback`, forced pushes including `+ref`, AWS deletions, image pushes and prunes, Ansible runs; also a destructive command followed by `; echo --dry-run`, `--dry-run=none`, and `plan && apply` |
+| `test_stays_out_of_the_way_of_safe_commands` | Nineteen commands pass untouched: plans, validations, listings, client and server dry runs, container builds and runs, Ansible checks and lints |
+| `test_asks_before_anything_in_atlassian_that_is_not_a_read` | Ten Atlassian tools that write or could write ask, including the generic `executeWrite` and a tool name that does not exist yet; eight read tools pass. The names come from Atlassian's documentation, not from a live server |
 | `test_ignores_input_it_does_not_understand` | Empty input, invalid JSON and an empty object never crash the hook or block a call |
 
 ### Validate hook (`ValidateTests`)
@@ -78,9 +92,10 @@ These use a stub profile so they do not depend on Terraform being installed.
 
 | Test | Proves |
 |---|---|
-| `test_reports_a_failing_validator_to_the_agent` | A failing validator returns exit code 2 with the tool's output |
+| `test_reports_a_failing_validator_to_the_agent` | A failing validator returns exit code 2, names the validator and the file, and passes on the tool's own output |
 | `test_is_silent_when_the_validator_passes` | A passing validator produces no output |
 | `test_skips_files_no_validator_applies_to` | Only files matching the validator's glob are checked |
+| `test_a_path_glob_validator_only_fires_inside_matching_folders` | A validator declared by path runs on `playbooks/site.yml` and not on a YAML file elsewhere |
 | `test_skips_a_validator_whose_tool_is_not_installed` | A missing tool is skipped, never reported as a failure |
 
 ### Second-brain linter (`BrainLintTests`)
@@ -88,6 +103,7 @@ These use a stub profile so they do not depend on Terraform being installed.
 | Test | Proves |
 |---|---|
 | `test_fresh_brain_is_clean` | The template passes its own rules |
+| `test_the_brain_points_to_the_house_linters` | The `standards` section is indexed and its note links each linter to its documentation |
 | `test_detects_a_note_without_front_matter` | A note that cannot be indexed is an error |
 | `test_detects_a_note_missing_from_its_index_and_fix_repairs_it` | A new note makes the index stale, and `--fix` adds it with its summary |
 | `test_detects_a_broken_link` | A link to a note that does not exist is an error |
@@ -131,7 +147,13 @@ Stated so that a green run is not read as more than it is.
   decision was checked by hand in one session, not by an automated test.
 - **Live services.** No test talks to Jira, Confluence or GitHub. Cloning by
   `owner/name` through `gh` was run once by hand against a private repository.
-- **Real validators.** `terraform fmt` is never executed in the tests.
+- **Real validators.** No test executes `terraform fmt`, `hadolint`,
+  `ansible-lint`, `kubeconform`, `actionlint`, `shellcheck` or `ruff`. The
+  profiles are tested as data (they install, they declare validators and
+  tools) and the hook is tested with a stub; that each real tool accepts the
+  arguments the profile passes is unverified.
+- **Podman.** The runtime detection is tested only as far as the hook
+  reporting a recorded value; no command was run with Podman.
 - **Scorecard checks without a seeded defect.** A1, A2, A5, A9, A10, A11 and
   A13 are only shown to pass; nothing proves they can fail.
 - **Concurrent writers** to the same brain, and very large brains.

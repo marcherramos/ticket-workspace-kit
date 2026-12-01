@@ -33,7 +33,9 @@ committed example. They need Python 3.11+ and Git, nothing else.
 
 ## Adding a profile
 
-Create `profiles/<name>/profile.json` with at least one validator and
-`profiles/<name>/skill/SKILL.md` with `paths` globs. No code changes are
+Create `profiles/<name>/profile.json` with at least one validator and the
+list of `tools` it relies on, and `profiles/<name>/skill/SKILL.md` with
+`paths` globs. A validator selects files with `glob` (file name) or
+`path_glob` (whole path, for YAML that is only recognisable by its folder). No code changes are
 needed. Keep the skill to rules a senior engineer would actually enforce in
 review.

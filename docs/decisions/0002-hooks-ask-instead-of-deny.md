@@ -10,8 +10,9 @@ enough.
 
 ## Decision
 
-A `PreToolUse` hook matches destructive commands and writes to Jira or
-Confluence and returns `permissionDecision: "ask"`. The action is not
+A `PreToolUse` hook matches destructive commands, and any Atlassian tool
+whose name does not start like a read, and returns
+`permissionDecision: "ask"`. The action is not
 forbidden; it needs an explicit yes from the person in the session.
 
 ## Alternatives considered

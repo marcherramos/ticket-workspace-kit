@@ -1,0 +1,17 @@
+{
+  "name": "containers",
+  "description": "Container images and local stacks with Docker or Podman.",
+  "tools": ["docker", "podman", "hadolint", "trivy"],
+  "validators": [
+    {
+      "name": "hadolint",
+      "glob": "Dockerfile*",
+      "command": ["hadolint", "{file}"]
+    },
+    {
+      "name": "hadolint (Containerfile)",
+      "glob": "Containerfile*",
+      "command": ["hadolint", "{file}"]
+    }
+  ]
+}

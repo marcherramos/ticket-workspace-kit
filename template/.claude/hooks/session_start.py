@@ -8,11 +8,12 @@ session: on any error it prints what it could and exits 0.
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MAX_BRAIN_LINES = 60
+MAX_BRAIN_LINES = 80
 
 
 def front_matter(path: Path) -> dict[str, str]:
@@ -40,6 +41,16 @@ def head(path: Path, limit: int) -> str:
     return text
 
 
+def profile_tools() -> list[str]:
+    tools: list[str] = []
+    for profile in sorted((ROOT / ".claude" / "profiles").glob("*.json")):
+        try:
+            tools += json.loads(profile.read_text(encoding="utf-8")).get("tools", [])
+        except (OSError, ValueError):
+            continue
+    return sorted(set(tools))
+
+
 def main() -> None:
     try:
         meta = json.loads((ROOT / ".workspace.json").read_text(encoding="utf-8"))
@@ -51,6 +62,20 @@ def main() -> None:
     profiles = ", ".join(meta.get("profiles", [])) or "none"
     repos = ", ".join(meta.get("repos", [])) or "none"
     print(f"Profiles: {profiles} | Repos: {repos}")
+
+    venv = meta.get("venv")
+    if venv:
+        state = "ready" if (ROOT / venv).is_dir() else "MISSING, re-run new-workspace.py"
+        print(f"Python environment: {venv} ({state}). Install and run Python only through it.")
+    if meta.get("container_runtime"):
+        print(f"Container runtime: {meta['container_runtime']}")
+    tools = profile_tools()
+    if tools:
+        missing = [t for t in tools if shutil.which(t) is None]
+        print(f"Profile tools installed: {', '.join(t for t in tools if t not in missing) or 'none'}")
+        if missing:
+            print(f"Profile tools NOT installed: {', '.join(missing)}. "
+                  "Checks that need them cannot run: say so, do not guess.")
 
     if not (ROOT / "ticket.md").exists():
         source = "ticket.source.json" if meta.get("ticket_source") == "file" else "the Jira MCP"

@@ -1,0 +1,26 @@
+{
+  "name": "ansible",
+  "description": "Configuration management with Ansible.",
+  "tools": ["ansible", "ansible-playbook", "ansible-lint", "yamllint"],
+  "validators": [
+    {
+      "name": "ansible-lint",
+      "path_glob": [
+        "*/playbooks/*.yml", "*/playbooks/*.yaml",
+        "*/roles/*/tasks/*.yml", "*/roles/*/tasks/*.yaml",
+        "*/roles/*/handlers/*.yml", "*/roles/*/handlers/*.yaml",
+        "*/site.yml", "*/site.yaml"
+      ],
+      "command": ["ansible-lint", "{file}"]
+    },
+    {
+      "name": "yamllint",
+      "path_glob": [
+        "*/group_vars/*", "*/host_vars/*",
+        "*/roles/*/defaults/*.yml", "*/roles/*/vars/*.yml",
+        "*/inventory/*.yml", "*/inventories/*.yml"
+      ],
+      "command": ["yamllint", "{file}"]
+    }
+  ]
+}

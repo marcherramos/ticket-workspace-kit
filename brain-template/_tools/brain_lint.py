@@ -118,16 +118,17 @@ def lint(brain: Path, fix: bool) -> tuple[list[str], list[str]]:
                 warnings.append(f"{rel}/index.md: created, add a description")
             else:
                 errors.append(f"{rel}/index.md: missing (run with --fix)")
-                continue
-        text = index.read_text(encoding="utf-8")
-        if not front_matter(index).get("description") or front_matter(index).get("description", "").startswith("TODO"):
-            errors.append(f"{rel}/index.md: front matter needs a real 'description'")
-        expected = expected_section_block(folder)
-        if current_block(text) != expected:
-            if fix:
-                index.write_text(replace_block(text, expected), encoding="utf-8", newline="\n")
-            else:
-                errors.append(f"{rel}/index.md: generated index is out of date (run with --fix)")
+        if index.exists():
+            text = index.read_text(encoding="utf-8")
+            description = front_matter(index).get("description", "")
+            if not description or description.startswith("TODO"):
+                errors.append(f"{rel}/index.md: front matter needs a real 'description'")
+            expected = expected_section_block(folder)
+            if current_block(text) != expected:
+                if fix:
+                    index.write_text(replace_block(text, expected), encoding="utf-8", newline="\n")
+                else:
+                    errors.append(f"{rel}/index.md: generated index is out of date (run with --fix)")
 
         for note in notes_in(folder):
             note_rel = note.relative_to(brain).as_posix()

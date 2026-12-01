@@ -52,16 +52,41 @@ agent answers "request it in X with these fields" instead of "ask someone".
 
 The copy in this repository is **fictional** (`example.com`).
 
-## Adopting it on an existing folder
+## House standards
+
+`standards/linters.md` is a table per technology: the mandatory linter or
+scanner, a link to its documentation, where the shared configuration lives
+and which result blocks a merge. Every profile skill tells the agent to read
+it before applying its own defaults, so the house rules win over the kit's.
+
+In this repository the tools and their documentation links are real, and the
+"house configuration" column is fictional.
+
+## Starting a brain
+
+Two flags, for two different situations:
+
+| Flag | For | What it does |
+|---|---|---|
+| `--init-brain` | A new, empty folder | Copies the whole example brain, fictional notes included, so there is something to look at. Refuses a folder that already has content |
+| `--adopt-brain` | A folder of notes you already have | Adds only what is missing of `AGENTS.md`, `CLAUDE.md`, `index.md`, `log.md` and `_tools/brain_lint.py`. Copies no example notes and overwrites nothing |
+
+Both are options of `new-workspace.py`, so the brain is prepared the first
+time a workspace is linked to it:
 
 ```bash
-python bin/new-workspace.py PLAT-1 --brain /path/to/existing --init-brain
-python /path/to/existing/_tools/brain_lint.py --fix
+python bin/new-workspace.py PLAT-123 --dest ~/work --brain ~/team-notes --adopt-brain
+cd ~/team-notes
+python _tools/brain_lint.py          # lists what is missing
+python _tools/brain_lint.py --fix    # creates and rebuilds the indexes
 ```
 
-`--init-brain` only adds what is missing; it never overwrites. The first lint
-run lists every note without front matter. Add `title`, `type`, `summary`,
-`updated` and `status` to the notes that matter and mark the rest `stale`.
+On an adopted folder the first lint run reports every folder without an
+`index.md` and every note without front matter. `--fix` creates the missing
+indexes with a `TODO` description for you to replace and **appends a
+generated block to your existing `index.md` files**; it changes nothing else.
+Add `title`, `type`, `summary`, `updated` and `status` to the notes that
+matter and mark the rest `stale`.
 
 ## What it is not
 

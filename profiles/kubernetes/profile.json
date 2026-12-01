@@ -1,0 +1,21 @@
+{
+  "name": "kubernetes",
+  "description": "Kubernetes manifests, Helm charts and Kustomize overlays.",
+  "tools": ["kubectl", "helm", "kustomize", "kubeconform"],
+  "validators": [
+    {
+      "name": "kubeconform",
+      "path_glob": [
+        "*/k8s/*.yaml", "*/k8s/*.yml",
+        "*/manifests/*.yaml", "*/manifests/*.yml",
+        "*/kubernetes/*.yaml", "*/kubernetes/*.yml"
+      ],
+      "command": ["kubeconform", "-strict", "-summary", "-ignore-missing-schemas", "{file}"]
+    },
+    {
+      "name": "helm lint",
+      "glob": "Chart.yaml",
+      "command": ["helm", "lint", "{dir}"]
+    }
+  ]
+}

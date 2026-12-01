@@ -11,7 +11,7 @@ Ordered by what would change a decision, not by what is easiest.
    `ticket.md`.
 3. **Skill `close-ticket`**: run the verifier on every task, write the ticket
    summary and the lessons into the brain (index and log), draft the Jira
-   comment and ask before posting, clean up clones.
+   comment and ask before posting, clean up the checkouts.
 4. **Skill `repo`**: add a repository to a workspace that already exists,
    check the baseline is clean before touching it, open the pull request with
    `gh`. (Checking out on the ticket's branch is already done by the
@@ -21,8 +21,10 @@ Ordered by what would change a decision, not by what is easiest.
 
 ## Later
 
-- Profiles: Kubernetes (`kubeconform`), CI/CD (`actionlint`), observability
-  (`promtool`).
+- Run each profile's validators for real in CI (a container image with
+  `terraform`, `hadolint`, `ansible-lint`, `kubeconform`, `actionlint`,
+  `shellcheck` and `ruff`), instead of only testing the hook with a stub.
+- Profiles: observability (`promtool`), cloud CLIs.
 - Remaining layer B tasks, N = 5, and a container image with the validators so
   a third party can reproduce the run.
 - Secret scan in `brain_lint.py`.

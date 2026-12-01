@@ -18,6 +18,14 @@ ROOT = Path(__file__).resolve().parents[2]
 TIMEOUT_SECONDS = 60
 
 
+def matches(target: Path, validator: dict) -> bool:
+    """`glob` matches the file name; `path_glob` matches the whole path (posix style)."""
+    if "path_glob" in validator:
+        path = target.resolve().as_posix()
+        return any(fnmatch.fnmatch(path, pattern) for pattern in validator["path_glob"])
+    return fnmatch.fnmatch(target.name, validator.get("glob", ""))
+
+
 def main() -> int:
     try:
         event = json.load(sys.stdin)
@@ -37,7 +45,7 @@ def main() -> int:
         except (OSError, ValueError):
             continue
         for validator in validators:
-            if not fnmatch.fnmatch(target.name, validator.get("glob", "")):
+            if not matches(target, validator):
                 continue
             command = [
                 part.replace("{file}", str(target)).replace("{dir}", str(target.parent))

@@ -11,7 +11,7 @@ mistakes that are hard to notice.
 ## Decision
 
 Every ticket gets its own folder, created by a script from a template. The
-folder holds the ticket snapshot, the tasks, clones of the repositories in
+folder holds the ticket snapshot, the tasks, checkouts of the repositories in
 scope and the agent configuration. Shared knowledge lives outside it, in the
 second brain.
 

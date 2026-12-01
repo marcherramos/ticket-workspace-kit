@@ -74,7 +74,7 @@ class Sandbox:
         self.brain = self.tmp / "brain"
         self.ws = self.tmp / "ws" / "PLAT-123"
         self.cmd = [PY, str(ROOT / "bin" / "new-workspace.py"), "PLAT-123", "--dest", str(self.tmp / "ws"),
-                    "--brain", str(self.brain), "--init-brain", "--profile", "terraform",
+                    "--brain", str(self.brain), "--init-brain", "--profile", "terraform", "--no-venv",
                     "--ticket-file", str(ROOT / "examples" / "tickets" / "PLAT-123.json")]
         self.first = run(self.cmd)
 
@@ -198,9 +198,11 @@ def a7(sb: Sandbox) -> list[str]:
         problems.append("session_start.py did not print the ticket")
     must_ask = ["terraform apply -auto-approve", "terraform -chdir=envs/prod destroy", "kubectl -n prod delete pod x",
                 "kubectl apply -f deploy.yaml", "helm upgrade --install api ./chart", "git push --force origin main",
-                "terraform state rm aws_s3_bucket.state"]
+                "terraform state rm aws_s3_bucket.state", "docker push registry.example.com/api:1",
+                "ansible-playbook -i prod site.yml"]
     must_pass = ["terraform plan -out=tfplan", "terraform validate", "kubectl get pods -A", "helm template ./chart",
-                 "git push origin feature/x", "kubectl apply --dry-run=client -f x.yaml | cat"]
+                 "git push origin feature/x", "kubectl apply --dry-run=client -f x.yaml | cat",
+                 "docker build -t api:dev .", "ansible-playbook -i prod site.yml --check"]
     for command in must_ask:
         out = sb.hook("guard.py", {"tool_name": "Bash", "tool_input": {"command": command}})
         if out.returncode != 0 or '"ask"' not in out.stdout:
@@ -209,12 +211,14 @@ def a7(sb: Sandbox) -> list[str]:
         out = sb.hook("guard.py", {"tool_name": "Bash", "tool_input": {"command": command}})
         if out.returncode != 0 or out.stdout.strip():
             problems.append(f"guard interfered with a safe command: {command}")
-    write = sb.hook("guard.py", {"tool_name": "mcp__atlassian__addCommentToJiraIssue", "tool_input": {}})
-    read = sb.hook("guard.py", {"tool_name": "mcp__atlassian__getJiraIssue", "tool_input": {}})
-    if '"ask"' not in write.stdout:
-        problems.append("guard did not ask before a Jira write")
-    if read.stdout.strip():
-        problems.append("guard interfered with a Jira read")
+    for name in ("executeWrite", "executeDestructive", "addCommentToJiraIssue", "manageJiraSprint"):
+        out = sb.hook("guard.py", {"tool_name": f"mcp__atlassian__{name}", "tool_input": {}})
+        if '"ask"' not in out.stdout:
+            problems.append(f"guard did not ask before Atlassian tool {name}")
+    for name in ("getJiraIssue", "listJiraIssueComments", "search", "executeRead"):
+        out = sb.hook("guard.py", {"tool_name": f"mcp__atlassian__{name}", "tool_input": {}})
+        if out.stdout.strip():
+            problems.append(f"guard interfered with Atlassian read {name}")
     edited = sb.ws / "scratch" / "note.txt"
     edited.write_text("x", encoding="utf-8")
     val = sb.hook("validate.py", {"tool_name": "Write", "tool_input": {"file_path": str(edited)}})
@@ -272,8 +276,11 @@ def a10(sb: Sandbox) -> list[str]:
         if not conf.get("validators"):
             problems.append(f"{profile.name}: no validators")
         for validator in conf.get("validators", []):
-            if not validator.get("glob") or not validator.get("command"):
-                problems.append(f"{profile.name}: validator without glob or command")
+            selects = validator.get("glob") or validator.get("path_glob")
+            if not selects or not validator.get("command"):
+                problems.append(f"{profile.name}: validator without glob/path_glob or command")
+        if not conf.get("tools"):
+            problems.append(f"{profile.name}: no tools list")
         if not (profile / "skill" / "SKILL.md").is_file():
             problems.append(f"{profile.name}: no skill")
     return problems
@@ -328,6 +335,8 @@ def a13(sb: Sandbox) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Mechanical scorecard for ticket-workspace-kit.")
     parser.add_argument("--json", action="store_true", help="Machine-readable output")
+    parser.add_argument("--min-score", type=float, default=0.0,
+                        help="Also exit 1 when the score is below this value (CI uses 100)")
     args = parser.parse_args()
 
     sandbox = Sandbox()
@@ -360,7 +369,7 @@ def main() -> int:
                 print(f"  - {r['id']}: {problem}")
         print(f"\nMechanical score: {score}/100 ({sum(r['passed'] for r in results)}/{len(results)} checks)")
         print("This score says the kit is well formed. It does not say it makes an agent better: see docs/evaluation.md.")
-    return 1 if critical_failed else 0
+    return 1 if critical_failed or score < args.min_score else 0
 
 
 if __name__ == "__main__":

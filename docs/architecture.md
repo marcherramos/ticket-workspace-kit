@@ -32,7 +32,7 @@ flowchart LR
 | Create the workspace | Script (`bin/new-workspace.py`) | Deterministic, no judgement, must be repeatable and idempotent |
 | Put ticket state in front of the agent | Hook `SessionStart` | Must happen in every session; cannot depend on the agent remembering to look |
 | Confirm destructive commands | Hook `PreToolUse` returning `ask` | A written rule can be skipped; a hook cannot. `ask`, not `deny`: the person stays in control |
-| Confirm writes to Jira and Confluence | Hook `PreToolUse` on `mcp__atlassian__*` | Same reason; reads stay free |
+| Confirm writes to Jira and Confluence | Hook `PreToolUse` on `mcp__atlassian__*` | Same reason. Tools whose name starts like a read (`get`, `list`, `search`, `fetch`…) pass; everything else asks, so a tool added by a new server version is asked by default |
 | Validate edited files | Hook `PostToolUse` | Feedback at the moment of the edit is the cheapest place to catch an error |
 | Read the ticket, propose tasks | Skill `ticket` | Needs judgement and the user wants to see it happen; ends in a proposal |
 | Define and move tasks | Skill `task` | Repeatable procedure with rules about what "done" means |
@@ -58,6 +58,8 @@ skills read it; nothing else stores the ticket key or the path of the brain.
   "repos": ["infra-live"],
   "branch": "PLAT-123",
   "ticket_source": "jira-mcp",
+  "venv": ".venv",
+  "container_runtime": "docker",
   "brain": "/srv/shared/brain"
 }
 ```
@@ -96,10 +98,12 @@ All hooks are Python 3, standard library only, launched through `run.sh`,
 which finds an interpreter and exits 0 with a note if there is none. **A hook
 never blocks a session because of its own failure.**
 
-- `session_start.py` prints the ticket, the task board and the first 60 lines
-  of the brain's `AGENTS.md` and `index.md`. Budget: 150 lines.
+- `session_start.py` prints the ticket, the Python environment, the container
+  runtime, the profile tools that are installed and missing, the task board and the first 60 lines
+  of the brain's `AGENTS.md` and `index.md` (the first 80 lines of each). Budget: 150 lines.
 - `guard.py` matches the command against a short list of patterns and returns
-  `permissionDecision: "ask"`. Dry-runs of `kubectl` and `helm` pass. It is
+  `permissionDecision: "ask"`. Dry-runs of `kubectl` and `helm`, and Ansible
+  runs with `--check` or `--syntax-check`, pass. It is
   text matching, with the limits that implies (see below).
 - `validate.py` runs the validators declared by the installed profiles on the
   edited file and returns exit code 2 with the tool output when one fails. A
@@ -107,18 +111,45 @@ never blocks a session because of its own failure.**
 
 ## Profiles
 
-A profile is a folder with `profile.json` (validators as data) and a skill
-(rules as prose). Adding a kind of work means adding a folder; no code
-changes. Only `terraform` exists today.
+A profile is a folder with `profile.json` (validators and tools as data) and a
+skill (rules as prose). Adding a kind of work means adding a folder; no code
+changes. Six exist: `terraform`, `containers`, `ansible`, `kubernetes`, `cicd`
+and `scripting`.
+
+A validator selects files either by name (`glob`, for example `*.tf`) or by
+path (`path_glob`, for example `*/playbooks/*.yml`), because for YAML the
+folder says what the file is and the extension does not.
+
+Each profile lists the command-line tools it relies on. The session-start
+hook checks which are on `PATH` and tells the agent which are installed and
+which are not, with the instruction to report a check that could not run
+instead of guessing its result. The kit installs none of them: tool versions
+belong to the engineer's machine or the team's image.
+
+Profile skills defer to the brain: each one starts by pointing at `standards/`
+for the house linters and conventions, which override the profile's defaults.
+
+## Environments
+
+- **Python.** The installer creates `.venv` inside the workspace and sets it
+  as the interpreter in the VS Code workspace file. Scripts, tests and the
+  Python-based tools of a profile (Ansible and its linters, Ruff) are
+  installed there, so two tickets can need different versions.
+- **Containers.** The installer records whether `docker` or `podman` is
+  present (`container_runtime` in `.workspace.json`). The containers profile
+  uses whichever is there.
 
 ## Security model, stated plainly
 
 - **No credentials in the workspace.** Atlassian uses OAuth through `/mcp`;
   GitHub uses whatever `gh` and `git` already have.
-- **The guard is a seat belt.** It catches the direct command. It does not see
-  a destructive command inside a script the agent wrote and then ran, and it
-  does not replace least-privilege credentials. Use a read-only role for
-  planning.
+- **The guard is a seat belt.** It splits the command line on shell operators
+  and matches each simple command, so `kubectl delete ns prod; echo --dry-run`
+  still asks and `--dry-run=none` does not count as a dry run. It does not see
+  a destructive command inside a script the agent wrote and then ran, it
+  covers a short list of tools, and it also asks when the text merely quotes a
+  dangerous command. It does not replace least-privilege credentials. Use a
+  read-only role for planning.
 - **The verifier cannot edit** by tool allow-list (`Read, Grep, Glob, Bash`).
   It can still run shell commands; its instructions forbid applying changes
   and the guard hook covers the same commands.

@@ -8,6 +8,9 @@ paths:
 
 # Terraform profile
 
+Check `standards/` in the brain for the mandatory linters, their shared
+configuration and the tagging rules before applying defaults.
+
 ## Before changing anything
 
 1. Find where the code runs from: the root module, its backend and which

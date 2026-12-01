@@ -34,15 +34,17 @@ medium 5, low 2.5); the score is the weighted share of passed checks.
 | A4 | 7.5 | `CLAUDE.md` ≤ 100 lines; the session-start hook prints ≤ 150 lines |
 | A5 | 5 | Every skill has `name` and a `description` that says when to use it, within the length limit |
 | A6 | 7.5 | Every agent lists its tools and has a Limits section; the verifier cannot edit |
-| A7 | 7.5 | Hooks exit 0; the guard asks on 7 destructive commands and stays silent on 6 safe ones; Jira writes ask, reads pass; hooks survive empty input |
+| A7 | 7.5 | Hooks exit 0; the guard asks on 9 destructive commands and stays silent on 8 safe ones; four Atlassian write tools ask and four read tools pass; hooks survive empty input |
 | A8 | 10 | Generated MCP configuration has no credentials, headers or env, and is https |
 | A9 | 5 | Every Python and shell script parses |
-| A10 | 5 | Every profile has validators and a skill |
+| A10 | 5 | Every profile has validators, a tool list and a skill |
 | A11 | 5 | The brain template passes its own linter |
 | A12 | 10 | No tokens, private keys, non-example e-mail addresses or local user paths in tracked files |
 | A13 | 2.5 | README, licence, changelog, contributing guide, CI and core docs exist |
 
-The exit code is non-zero when a critical check fails.
+The exit code is non-zero when a critical check fails, or when the score is
+below `--min-score`. CI runs it with `--min-score 100`, so any failed check
+stops the build.
 
 **What this layer cannot tell you.** It checks form. A skill can have perfect
 front matter and give bad advice. A3 proves that a named skill exists, not
@@ -104,17 +106,23 @@ planned first pilot.
 
 ## Smoke run
 
-One end-to-end run, recorded so that nobody mistakes it for a measurement.
+One recorded session, described so that nobody mistakes it for a measurement.
+The full transcript and the files it produced are in
+[examples/](../examples/README.md).
 
-- **What:** `claude -p "/ticket"` in a workspace created from
+- **What:** two headless turns in a workspace created from
   `examples/tickets/PLAT-123.json` with a fresh example brain. 2026-12-01,
-  Claude Code 2.1.169, Claude Sonnet 4.6, 14 turns, 77 seconds, 0.45 USD.
+  Claude Code 2.1.169, Claude Sonnet 4.6. Turn 1 (`/ticket`): 14 agent steps,
+  77 seconds, 0.45 USD. Turn 2 (approval, task files): 13 steps, 45 seconds,
+  0.23 USD. Total: 27 steps, about two minutes, 0.69 USD.
 - **Observed:** `ticket.md` written in the expected shape; three brain notes
   cited, reached by following the indexes; the question left unanswered in
   the ticket comments surfaced as an open question that blocks the first
-  task; the "nice to have" item placed under Out of scope with no task; three
-  tasks proposed with executable criteria; no task file created before
-  approval.
+  task; the "nice to have" item placed under Out of scope with no task; no
+  task file created before approval.
+- **Defects in the output** are listed in the example's own notes: a task
+  whose goal is "verify", criteria that need credentials the workspace lacks,
+  and a provider-specific detail the brain does not contain.
 - **Hooks in a real session:** the session-start context was present in a
   separate headless session, and a command containing `terraform apply` was
   intercepted by the guard. The guard also fired on `echo terraform apply`,

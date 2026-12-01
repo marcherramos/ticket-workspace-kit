@@ -1,0 +1,17 @@
+{
+  "name": "scripting",
+  "description": "Operational scripts in Python and shell.",
+  "tools": ["shellcheck", "ruff"],
+  "validators": [
+    {
+      "name": "shellcheck",
+      "glob": "*.sh",
+      "command": ["shellcheck", "{file}"]
+    },
+    {
+      "name": "ruff",
+      "glob": "*.py",
+      "command": ["ruff", "check", "--quiet", "{file}"]
+    }
+  ]
+}

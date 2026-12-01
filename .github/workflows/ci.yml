@@ -27,4 +27,4 @@ jobs:
       - name: Brain template is consistent
         run: python brain-template/_tools/brain_lint.py
       - name: Mechanical scorecard
-        run: python scripts/scorecard.py
+        run: python scripts/scorecard.py --min-score 100
